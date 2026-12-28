@@ -1,8 +1,10 @@
-// Keeps the numbers from past swings in this browser. No video is stored.
+// Keeps the numbers and body lines from past swings in this browser. No video is stored.
 import { CLUBS } from './swing.js';
 import { METRICS, VIEWS } from './advice.js';
+import { isPacked } from './lines.js';
 
 const KEY = 'swings', MOST = 1000;
+const WITH_LINES = 300; // the newest swings that also keep their lines, about 1.3 MB of the 5 MB browsers allow
 
 // Only keeps what a real entry can contain, so a damaged or edited backup can't break anything.
 function clean(e) {
@@ -12,12 +14,14 @@ function clean(e) {
   const values = {};
   for (const k of VIEWS[e.view].metrics) if (Number.isFinite(e.values[k])) values[k] = Math.round(e.values[k] * 100) / 100;
   if (!Object.keys(values).length) return null;
-  return { id: e.id.slice(0, 200), at: at.toISOString(), club: Object.hasOwn(CLUBS, e.club) ? e.club : '', view: e.view, values };
+  const entry = { id: e.id.slice(0, 200), at: at.toISOString(), club: Object.hasOwn(CLUBS, e.club) ? e.club : '', view: e.view, values };
+  if (isPacked(e.lines)) entry.lines = e.lines;
+  return entry;
 }
 
 const tidy = (list) => {
   const byId = new Map();
-  for (const e of list.map(clean)) if (e) byId.set(e.id, e);
+  for (const e of list.map(clean)) if (e) byId.set(e.id, { ...byId.get(e.id), ...e });
   return [...byId.values()].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)).slice(-MOST);
 };
 
@@ -25,19 +29,25 @@ export function all() { // oldest first
   try { const list = JSON.parse(localStorage.getItem(KEY) ?? '[]'); return Array.isArray(list) ? tidy(list) : []; } catch { return []; }
 }
 function write(list) {
-  try { localStorage.setItem(KEY, JSON.stringify(tidy(list))); return true; } catch { return false; }
+  const swings = tidy(list);
+  for (const most of [WITH_LINES, 50, 0]) { // if storage is full, the numbers matter more than old lines
+    let room = most;
+    for (const e of [...swings].reverse()) if (e.lines && room-- <= 0) delete e.lines;
+    try { localStorage.setItem(KEY, JSON.stringify(swings)); return true; } catch { /* try with fewer */ }
+  }
+  return false;
 }
 
 // Adds a swing, or updates it if it's already there (after changing the club, for example).
 // Returns whether it was kept.
-export function keep(id, result) {
+export function keep(id, result, lines) {
   const values = {};
   for (const k of VIEWS[result.view]?.metrics ?? []) {
     const m = result[k];
     if (m && Number.isFinite(m.value) && !['angle', 'unsure'].includes(m.grade)) values[k] = m.value;
   }
   const list = all(), old = list.find((e) => e.id === id);
-  const entry = clean({ id, at: old?.at ?? new Date().toISOString(), club: result.club ?? '', view: result.view, values });
+  const entry = clean({ id, at: old?.at ?? new Date().toISOString(), club: result.club ?? '', view: result.view, values, lines });
   if (!entry) return false;
   return write([...list.filter((e) => e.id !== id), entry]);
 }

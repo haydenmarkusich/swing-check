@@ -14,6 +14,9 @@ export const METRICS = {
   posture: { name: 'Posture lost', format: (v) => `${Math.round(v)}°`, good: () => [0, RANGES.posture.good], noise: 3 },
   hips: { name: 'Hips toward the ball', format: (v) => `${Math.round(v)}%`, good: () => [0, RANGES.hips.good], noise: 5 },
 };
+export const clubName = (club) => CLUBS[club]?.name ?? 'No club';
+export const dayTime = (at) => new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+export const swingLabel = (e) => `${dayTime(e.at)}${e.club ? `, ${clubName(e.club).toLowerCase()}` : ''}`;
 export const VIEWS = {
   front: { name: 'Front view', metrics: ['tempo', 'stance', 'head', 'sway', 'arm'] },
   side: { name: 'Side view', metrics: ['tempo', 'bend', 'knees', 'posture', 'hips'] },

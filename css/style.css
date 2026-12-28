@@ -103,11 +103,11 @@ progress::-webkit-progress-bar { background: var(--stage-line); }
 progress::-webkit-progress-value { background: var(--on-stage); }
 progress::-moz-progress-bar { background: var(--on-stage); }
 #player { padding: .5rem 1rem 1rem; }
-#player button, .progress button, #record button { background: var(--stage-fill); border-color: transparent; color: var(--on-stage); }
-#player .segmented { background: var(--stage-fill); }
-#player .segmented button { background: none; }
-#player .segmented button[aria-pressed="true"] { background: var(--on-stage); color: var(--stage); }
-#seek { width: 100%; height: 2.25rem; margin: 0; accent-color: var(--on-stage); color-scheme: dark; }
+#player button, .player button, .progress button, #record button { background: var(--stage-fill); border-color: transparent; color: var(--on-stage); }
+#player .segmented, .player .segmented { background: var(--stage-fill); }
+#player .segmented button, .player .segmented button { background: none; }
+#player .segmented button[aria-pressed="true"], .player .segmented button[aria-pressed="true"] { background: var(--on-stage); color: var(--stage); }
+#seek, .player input { width: 100%; height: 2.25rem; margin: 0; accent-color: var(--on-stage); color-scheme: dark; }
 .moments { margin-bottom: .75rem; }
 .controls { display: flex; gap: .5rem; }
 #play { width: 3.5rem; }
@@ -177,6 +177,16 @@ nav { display: flex; gap: .5rem; }
 .tip { position: absolute; left: 0; bottom: calc(100% + .25rem); padding: .375rem .625rem; border-radius: .375rem; background: var(--text); color: var(--page); font-size: .875rem; pointer-events: none; }
 .ends { display: flex; justify-content: space-between; margin-top: .375rem; }
 .chart .move { margin-top: .75rem; padding-top: .75rem; border-top: 1px solid var(--line); font-size: .9375rem; }
+.compare { margin: 2rem 0; }
+.compare h3 { font-size: 1.375rem; margin-bottom: 1rem; }
+.compare-grid { display: grid; gap: 1.25rem; }
+.player { display: grid; gap: .75rem; padding: 0 1rem 1rem; border-radius: .875rem; overflow: hidden; background: #000; }
+.player canvas { display: block; width: 100%; max-height: 60svh; object-fit: contain; }
+.compare .club { display: block; }
+.compare .club span { display: block; font-size: .875rem; font-weight: 600; margin-bottom: .375rem; }
+.compare .club span::before { content: ""; display: inline-block; width: .75rem; height: .75rem; border-radius: 50%; margin-right: .375rem; vertical-align: -.0625rem; background: linear-gradient(90deg, var(--trail) 50%, var(--lead) 50%); }
+.compare .second span::before { background: #b79bff; }
+.compare td + td, .compare th + th { font-weight: 600; }
 .scroll { overflow-x: auto; margin-bottom: 1rem; }
 table { border-collapse: collapse; font-size: .9375rem; font-variant-numeric: tabular-nums; }
 th, td { text-align: left; padding: .5rem 1rem .5rem 0; white-space: nowrap; border-bottom: 1px solid var(--line); }
@@ -203,6 +213,7 @@ body.recording { overflow: hidden; }
 @media (min-width: 56rem) {
   #pick { grid-template-columns: minmax(0, 1fr) minmax(0, 34rem); gap: 3rem 4rem; align-items: center; padding-top: 1.5rem; }
   .start { max-width: 30rem; }
+  .compare-grid { grid-template-columns: minmax(0, 24rem) minmax(0, 26rem); gap: 2rem; align-items: start; }
   .film { grid-column: 1 / -1; }
   .film-grid { grid-template-columns: minmax(0, 32rem) minmax(0, 1fr); gap: 3rem; align-items: center; }
   .actions { grid-template-columns: 1fr 1fr; }

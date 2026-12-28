@@ -1,7 +1,8 @@
 // The progress screen: one small chart per measurement, and a table of every swing.
 import { CLUBS } from './swing.js';
-import { METRICS, VIEWS } from './advice.js';
+import { METRICS, VIEWS, clubName, dayTime } from './advice.js';
 import * as history from './history.js';
+import { compareTwo } from './compare.js';
 
 const SHOWN = 30; // most recent swings on a chart
 const WORDS = { reached: 'Now in the good range', good: 'Staying in the good range', better: 'Getting closer to the good range', worse: 'Moving away from the good range', steady: 'About the same as before' };
@@ -19,8 +20,6 @@ function el(tag, props = {}, ...kids) {
   return n;
 }
 const day = (at) => new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-const dayTime = (at) => new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-const clubName = (club) => CLUBS[club]?.name ?? 'No club';
 
 const W = 320, H = 116, PAD = { left: 8, right: 8, top: 10, bottom: 10 };
 
@@ -142,9 +141,10 @@ export function drawProgress(box, { start }) {
     el('div', { className: 'filters' }, pickView, el('div', { className: 'club' }, pickClub)),
     el('div', { className: 'charts' }, ...keys.map((k) => card(k, chosen, club)).filter(Boolean)),
     chosen.length < 6 && el('p', { className: 'small', textContent: 'After 6 swings, each chart also says which way you’re heading.' }),
+    compareTwo(chosen, view),
     el('details', { className: 'extra' }, el('summary', { textContent: 'Every swing' }), el('div', { className: 'scroll' }, table)),
     el('details', { className: 'extra' }, el('summary', { textContent: 'Back up or delete' }),
-      el('p', { textContent: 'Your numbers are saved only in this browser, and videos aren’t kept. On an iPhone, Safari can erase them if you don’t open Swing Check for about a week. Adding it to your Home Screen helps avoid that, and a backup protects you either way.' }),
+      el('p', { textContent: 'Your numbers and swing lines are saved only in this browser, and videos aren’t kept. On an iPhone, Safari can erase them if you don’t open Swing Check for about a week. Adding it to your Home Screen helps avoid that, and a backup protects you either way.' }),
       el('div', { className: 'row' }, el('button', { textContent: 'Save a backup', onclick: saveBackup }), loadButton),
       el('button', { textContent: 'Delete all swings', onclick: () => { if (confirm('Delete every swing in your progress? This can’t be undone.')) { history.removeAll(); again(); } } }), load),
   ].filter(Boolean));

@@ -3,7 +3,7 @@
 import { findMoments, measure, fillGaps, blend, splitAtCuts, turningPoints, finishedSwing, framing, SwingError } from '../js/swing.js';
 import { describe, VIEWS } from '../js/advice.js';
 import { trend } from '../js/history.js';
-import { PROS, makePro, proPose, standing } from '../js/pros.js';
+import { PROS, makePro, fitted, standing, linesOf, pack, unpack, isPacked } from '../js/lines.js';
 
 const out = document.getElementById('out');
 let failed = 0;
@@ -247,7 +247,7 @@ const JOINTS = [7, 8, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
 const gap = (p, q) => Math.max(...JOINTS.map((j) => Math.hypot(p[j].x - q[j].x, p[j].y - q[j].y)));
 for (const sideOn of [false, true]) test(`a pro's lines land on the same swing, ${sideOn ? 'side' : 'front'} view`, () => {
   const { f, m, r } = read({ fps: 120, noise: 0, sideOn }), pro = makePro({ club: 'iron' }, f, m), place = standing(f, m.setup);
-  for (const i of [m.setup, (m.setup + m.top) >> 1, m.top, m.impact, m.finish]) near(gap(proPose(pro, { frames: f, moments: m }, r, place, f[i].t), f[i].p), 0, 0.015, `frame ${i}`);
+  for (const i of [m.setup, (m.setup + m.top) >> 1, m.top, m.impact, m.finish]) near(gap(fitted(pro.frames, { frames: f, moments: m }, r, place, f[i].t), f[i].p), 0, 0.015, `frame ${i}`);
 });
 test('a pro is resized, moved, mirrored and retimed to fit the golfer', () => {
   const a = read({ fps: 120, noise: 0 }), pro = makePro({ club: 'iron' }, a.f, a.m);
@@ -258,7 +258,7 @@ test('a pro is resized, moved, mirrored and retimed to fit the golfer', () => {
   const m = findMoments(f), r = measure(f, m), place = standing(f, m.setup);
   same(r.leadIsLeft, false, 'left-handed');
   for (const k of ['setup', 'top', 'impact']) {
-    const got = proPose(pro, { frames: f, moments: m }, r, place, f[m[k]].t), hand = f[m[k]].p[15];
+    const got = fitted(pro.frames, { frames: f, moments: m }, r, place, f[m[k]].t), hand = f[m[k]].p[15];
     near(Math.hypot(got[15].x - hand.x, got[15].y - hand.y), 0, 0.02, `hands at ${k}`);
   }
 });
@@ -268,6 +268,20 @@ test('every pro swing is complete and has every number its view shows', () => {
     same(p.frames.length, 77, p.id); same(p.frames.every((q) => q.length === 28 && q.every(Number.isFinite)), true, p.id);
     for (const k of VIEWS[p.view].metrics) same(Number.isFinite(p.values[k]), true, `${p.id} ${k}`);
   }
+});
+
+test('lines survive being packed for storage', () => {
+  for (const p of PROS) {
+    const text = pack(p.frames);
+    same(isPacked(text), true, 'valid'); same(JSON.stringify(unpack(text)), JSON.stringify(p.frames), p.id);
+  }
+  same(isPacked(pack(PROS[0].frames).slice(1)), false, 'cut short'); same(isPacked(null), false, 'missing');
+  same(isPacked('<'.repeat(pack(PROS[0].frames).length)), false, 'wrong letters');
+});
+test('a left-hander is kept as a right-hander, so the lead arm keeps its color', () => {
+  const kept = (lefty) => { const { f, m, r } = read({ lefty, fps: 120, noise: 0, bend: 30 }); return linesOf(f, m, r); };
+  const [a, b] = [kept(false), kept(true)];
+  for (const i of [0, 24, 44, 60]) near(Math.max(...a[i].map((v, n) => Math.abs(v - b[i][n]))), 0, 30, `pose ${i}`);
 });
 
 document.title = failed ? `${failed} failed` : 'all passed';

@@ -18,9 +18,11 @@ The ranges are starting points based on common coaching advice. They are all in 
 
 **Try it:** [haydenmarkusich.github.io/swing-check](https://haydenmarkusich.github.io/swing-check/). Tap the front or side view example to watch it check a swing.
 
-## Lines only, and comparing with a pro
+## Lines only, and comparing swings
 
-After a check, "Lines only" hides the video and shows the body lines on black. "Compare with a pro" puts a real LPGA pro's lines behind yours. They're fitted to your body size and feet position, mirrored if you're left-handed, and timed to your setup, top, impact and finish. Each result then also shows the pro's number. There are iron and driver swings from the front and side.
+After a check, "Lines only" hides the video and shows the body lines on black. "Compare with" puts another swing's lines behind yours: one of your past swings, or a real LPGA pro's. They're fitted to your body size and feet position, mirrored if you're left-handed, and timed to your setup, top, impact and finish. Each result then also shows the other swing's number. The pro has iron and driver swings from the front and side.
+
+Progress has "Compare two swings", which plays any two saved swings together without needing the videos.
 
 To add a pro swing, open `/tests/make-pro.html`, pick a video, and paste the line it makes into `js/pro-data.js`. Only use videos whose license allows it, and slow motion works best: at normal speed the hands blur and can't be followed well enough to be a guide.
 
@@ -40,7 +42,7 @@ From the front, face the golfer's chest. From the side, stand behind the hands a
 
 ## Progress
 
-Every swing you check is added to Progress, with a chart for each measurement. Only the numbers are kept, in the browser's local storage. "Save a backup" writes them to a file, and "Load a backup" adds them on another device.
+Every swing you check is added to Progress, with a chart for each measurement. The numbers and body lines are kept in the browser's local storage, and no video. The newest 300 swings keep their lines (about 4 KB each). Swings checked before lines were saved only have numbers. Checking the same video again adds the lines. "Save a backup" writes them to a file, and "Load a backup" adds them on another device.
 
 ## Privacy
 
@@ -55,7 +57,8 @@ Everything runs in the browser and no video is uploaded. The MediaPipe library s
 - `js/advice.js`: the words and drills for each result
 - `js/history.js`: saves past results in the browser and works out trends
 - `js/progress.js`: the progress charts and table
-- `js/pros.js`: fits a pro's lines over the golfer's
+- `js/lines.js`: turns a swing into lines that can be kept, and fits them over another swing
+- `js/compare.js`: the two-swing viewer in Progress
 - `js/pro-data.js`: the pro's body points. from the same video as the examples (CC0)
 - `js/app.js`: the screens
 - `example/`: the example swing and angle photos, by Hut2026 on [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Suvichaya_Vinijchaitham_Golf_Swing_Slow_Mo_2026.webm), public domain (CC0)
