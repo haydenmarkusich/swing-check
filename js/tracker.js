@@ -19,6 +19,17 @@ export function loadTracker() {
   return loading;
 }
 
+// The first picture ever read on a device takes 10 seconds or more, while its graphics chip gets ready for the
+// tracker. Reading a photo early means that's done by the time there's a swing to check.
+export async function warmUp() {
+  const tracker = await loadTracker(), photo = new Image();
+  photo.src = new URL('../example/front.jpg', import.meta.url).href;
+  await photo.decode();
+  const canvas = Object.assign(document.createElement('canvas'), { width: 540, height: 720 });
+  canvas.getContext('2d').drawImage(photo, 0, 0, 540, 720);
+  await tracker.look(canvas, 2);
+}
+
 async function inBackground() {
   if (typeof OffscreenCanvas === 'undefined' || typeof createImageBitmap === 'undefined') throw new Error('unsupported');
   // A worker made from a blob follows this page's Content-Security-Policy. One loaded from a file wouldn't,

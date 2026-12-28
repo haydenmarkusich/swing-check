@@ -207,7 +207,7 @@ export const PROBLEMS = {
 
 // What the live screen says. The first part is large enough to read from the ball.
 export const LIVE = {
-  loading: ['Getting ready…', 'The first time takes longer.'],
+  loading: ['Getting ready…', 'The first time can take a minute.'],
   nobody: ['Step into view', 'Show your whole body, from the front or side-on.'],
   feet: ['Show your feet', 'Step back or tilt the camera down.'],
   head: ['Leave room above', 'Step back so your raised hands will fit.'],

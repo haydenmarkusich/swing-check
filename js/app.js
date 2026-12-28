@@ -1,4 +1,4 @@
-import { loadTracker } from './tracker.js';
+import { loadTracker, warmUp } from './tracker.js';
 import { trackSwing, readRecording, clipLength } from './pose.js';
 import { MOMENTS, CLUBS, measure, indexAt, blend } from './swing.js';
 import { openCamera, recordSwing } from './live.js';
@@ -372,6 +372,7 @@ async function check() {
   problem(null);
   video.pause();
   busy('Getting ready…');
+  const slow = setTimeout(() => { if ($('busyText').textContent === 'Getting ready…') $('busyText').textContent = 'Setting up. The first time can take a minute.'; }, 4000);
   const scan = $('scan'), ctx = scan.getContext('2d');
   try {
     const report = (stage, share, canvas, frame) => {
@@ -398,6 +399,7 @@ async function check() {
     if (fromCamera) trimText();
     problem(typeof e.code === 'string' ? e.code : 'other');
   } finally {
+    clearTimeout(slow);
     if (job === mine) { job = null; idle(); }
   }
 }
@@ -714,9 +716,12 @@ document.body.dataset.ready = 'yes'; // see boot.js
 const early = $('file').files[0];
 if (early) { $('file').value = ''; open(early); }
 
-keepOffline((update) => {
+// Once the page has settled, get the tracker ready for the first swing.
+const warm = new Promise((done) => {
+  if (navigator.connection?.saveData) return done();
+  setTimeout(() => warmUp().catch(() => {}).then(done), 800);
+});
+keepOffline(warm, (update) => {
   $('toast').hidden = false;
   $('update').onclick = update;
 });
-// Someone who's used it before will probably check another swing, so have the tracker ready. By then it's on the device.
-if (navigator.serviceWorker?.controller && all().length) setTimeout(() => { if (!live && !job) loadTracker().catch(() => {}); }, 1500);

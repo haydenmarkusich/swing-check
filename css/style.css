@@ -203,6 +203,7 @@ progress::-moz-progress-bar { background: #3ecf91; }
 
 /* results */
 #side { min-width: 0; }
+#work:has(#busy:not([hidden])) #trim { display: none; }
 #trim h2 { font-size: 1.5rem; margin-bottom: .5rem; }
 .finding { background: var(--tint); box-shadow: none; }
 .finding h2 { font-size: 1.5rem; margin-bottom: .375rem; }
