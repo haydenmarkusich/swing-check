@@ -9,13 +9,17 @@ const PLACE = { x: 0.36, y: 0.93, size: 0.62 }; // in canvas heights: middle, fe
 const WIDTH = 720, HEIGHT = 960;
 const DOWN = 1.1; // seconds the downswing takes here, about a quarter of real speed
 
-let picked = [null, null], latest = null; // choices stay when the screen is redrawn, until there's a newer swing
+let picked = [null, null], latest = null, keep = false; // choices stay when the screen is redrawn, until there's a newer swing
+
+// Puts one swing first, against whichever fits best.
+export function pickSwing(id) { picked = [id, null]; keep = true; }
 
 // swings: the ones shown on the progress screen, oldest first. Returns the section, or null.
 export function compareTwo(swings, view) {
   const own = swings.filter((e) => e.lines).reverse().map((e) => ({ id: e.id, label: swingLabel(e), values: e.values, club: e.club, lines: e.lines }));
   if (!own.length) return null;
-  if (latest !== own[0].id) { latest = own[0].id; picked = [null, null]; }
+  if (latest !== own[0].id) { latest = own[0].id; if (!keep) picked = [null, null]; }
+  keep = false;
   const pros = PROS.filter((p) => p.view === view);
   const find = (id) => own.find((e) => e.id === id) ?? pros.find((p) => p.id === id);
   // To start with: the newest swing against the oldest one with the same club, or a pro if it's the only one.
@@ -77,7 +81,6 @@ export function compareTwo(swings, view) {
   describe(); show(0);
 
   return el('section', { className: 'compare' },
-    el('h3', { textContent: 'Compare two swings' }),
     el('div', { className: 'compare-grid' },
       el('div', { className: 'player' }, canvas, seek, moments, play),
       el('div', {}, choose(0, 'First swing', false), choose(1, 'Compare with, in purple', true), numbers,

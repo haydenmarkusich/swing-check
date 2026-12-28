@@ -4,17 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- connect-src 'self' keeps everything on this device. It also stops the pose library from sending usage stats to Google. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Swing Check</title>
-<meta name="description" content="Check your golf swing on video. Record live or upload a clip. Nothing is uploaded to a server.">
-<meta name="theme-color" content="#f5f7f6" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0f1211" media="(prefers-color-scheme: dark)">
+<meta name="description" content="Check your golf swing on video. Record it or upload a clip. Nothing is sent to a server.">
+<meta name="theme-color" content="#f1f5f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a100d" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="css/style.css">
 <link rel="modulepreload" href="js/app.js">
 <link rel="modulepreload" href="js/pose.js">
+<link rel="modulepreload" href="js/tracker.js">
+<link rel="modulepreload" href="js/home.js">
+<link rel="modulepreload" href="js/figure.js">
+<link rel="modulepreload" href="js/offline.js">
 <link rel="modulepreload" href="js/swing.js">
 <link rel="modulepreload" href="js/live.js">
 <link rel="modulepreload" href="js/draw.js">
@@ -30,9 +34,8 @@
 <link rel="modulepreload" href="js/voice.js">
 <link rel="modulepreload" href="js/insights.js">
 <link rel="modulepreload" href="js/goal.js">
-<link rel="modulepreload" href="js/session.js">
+<link rel="modulepreload" href="js/practice.js">
 <link rel="modulepreload" href="js/share.js">
-<link rel="modulepreload" href="vendor/mediapipe/vision_bundle.js">
 </head>
 <body>
 <svg hidden>
@@ -46,42 +49,59 @@
   <symbol id="i-session" viewBox="0 0 24 24"><path d="M17 3.5 20.5 7 17 10.5M3.5 11V9.5A2.5 2.5 0 0 1 6 7h14M7 20.5 3.5 17 7 13.5M20.5 13v1.5A2.5 2.5 0 0 1 18 17H4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-voice" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-quiet" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M4.5 17.5a9 9 0 1 1 15 0M12 14l4-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="14.500" r="1.800" fill="currentColor"/></symbol>
+  <symbol id="i-progress" viewBox="0 0 24 24"><path d="M4 19.500h16M5 15l4.500-5 3.500 3 6-7.500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M3.500 8.500A2 2 0 0 1 5.500 6.500h2L9 4.500h6l1.500 2h2a2 2 0 0 1 2 2v8.500a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12.500" r="3.250" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 14.500V4m0 0L8 8m4-4 4 4M6 11.500v7a1.500 1.500 0 0 0 1.500 1.500h9a1.500 1.500 0 0 0 1.500-1.500v-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v10.500m0 0-4-4m4 4 4-4M5 19.500h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-cut" viewBox="0 0 24 24"><path d="M7 4v13h13M4 7h13v13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-adjust" viewBox="0 0 24 24"><path d="M5 8h8m5 0h1M5 16h1m5 0h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="15.500" cy="8" r="2.250" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8.500" cy="16" r="2.250" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
 
 <header>
   <h1><img src="icon.svg" alt="" width="28" height="28">Swing Check</h1>
-  <nav>
-    <button id="toProgress" disabled>Progress</button>
-    <button id="again" hidden>New swing</button>
+  <nav id="tabs" aria-label="Screens">
+    <button data-tab="check" disabled><svg><use href="#i-check"/></svg>Check</button>
+    <button data-tab="practice" disabled><svg><use href="#i-session"/></svg>Practice</button>
+    <button data-tab="progress" disabled><svg><use href="#i-progress"/></svg>Progress</button>
   </nav>
+  <button id="again" class="quiet" hidden>Done</button>
 </header>
 
 <main>
   <div id="pick">
-    <section class="start">
-      <h2>Check your golf swing on video</h2>
-      <p class="lead">Film from the front or the side. See your numbers, get one thing to work on, and track your progress.</p>
-      <div id="clubHome">
-        <div class="club" id="clubBox">
-          <label for="club">Club</label>
-          <select id="club"></select>
+    <section class="hero">
+      <canvas id="heroFigure" aria-hidden="true"></canvas>
+      <div class="hero-text">
+        <p id="heroLabel">Swing Check</p>
+        <h2 id="heroTitle">See what your swing is doing</h2>
+        <p id="heroText">Film it from the front or side. You get your numbers and one thing to work on.</p>
+        <div id="clubHome">
+          <div class="club" id="clubBox">
+            <label for="club">Club</label>
+            <select id="club"></select>
+          </div>
         </div>
       </div>
       <div class="actions">
-        <button id="live" class="main" disabled><svg><use href="#i-record"/></svg>Record one swing</button>
-        <button id="practice" disabled><svg><use href="#i-session"/></svg>Practice session</button>
-        <label class="button" for="file"><svg><use href="#i-upload"/></svg>Upload a video</label>
+        <button id="live" class="main" disabled><svg><use href="#i-record"/></svg>Record a swing</button>
+        <label class="button" for="file"><svg><use href="#i-upload"/></svg>Upload</label>
         <input id="file" type="file" accept="video/*">
       </div>
-      <p id="loadProblem" class="notice" role="alert" hidden>Swing Check didn’t load completely, probably because of a weak connection. <a href="">Reload the page</a></p>
-      <p id="startProblem" class="notice" role="alert" hidden></p>
-      <p class="small">In a practice session, set the phone down once. It checks swing after swing and tells you out loud how each one went.</p>
-      <p id="goalLine" class="notice" hidden></p>
-      <p class="small">Videos stay on this device. Nothing is sent anywhere.</p>
     </section>
 
-    <section class="examples">
-      <h3>See an example</h3>
+    <div class="home-rest">
+      <p id="loadProblem" class="notice" role="alert" hidden>Swing Check didn’t load completely, probably because of a weak connection. <a href="">Reload the page</a></p>
+      <p id="startProblem" class="notice" role="alert" hidden></p>
+      <div id="tiles" class="tiles" hidden></div>
+      <section id="recent" hidden>
+        <h3>Recent swings</h3>
+        <div id="recentList" class="card list"></div>
+      </section>
+      <div id="homeExamples">
+        <section id="examples">
+          <h3>Watch it check a pro</h3>
       <div class="pair">
         <button id="example" class="demo" disabled>
           <img src="example/result.jpg" width="750" height="1000" alt="A golfer at impact seen from the front, with lines over their arms, legs and body, and rings showing how far their head has moved.">
@@ -92,11 +112,18 @@
           <span class="demo-label"><svg><use href="#i-play"/></svg><span class="say">Side view</span></span>
         </button>
       </div>
-    </section>
+        </section>
+      </div>
+      <div class="card list">
+        <button id="toFilm" class="action"><svg><use href="#i-camera"/></svg><span>How to film your swing</span></button>
+      </div>
+      <p class="small">Videos stay on this device. Nothing is sent anywhere.</p>
+    </div>
+  </div>
 
-    <section class="film">
-      <h3>Where to put the camera</h3>
-      <div class="film-grid">
+  <div id="film" hidden>
+    <h2>How to film</h2>
+    <div class="film-grid">
         <div class="angles">
           <figure>
             <img src="example/front.jpg" width="600" height="800" alt="A golfer over the ball, seen from the front. Their chest faces the camera and their whole body is in view.">
@@ -115,8 +142,9 @@
           <li><b>Uploading? Use slow motion</b>It gives a better tempo reading. Keep the whole swing inside the slowed-down part.</li>
         </ul>
       </div>
-      <p class="small">Example photos and video, and the pro’s lines: Hut2026 on Wikimedia Commons, public domain (CC0). The pro isn’t connected with this app.</p>
-    </section>
+
+    <div id="filmExamples"></div>
+    <p class="small">Example photos and video, and the pro’s lines: Hut2026 on Wikimedia Commons, public domain (CC0). The pro isn’t connected with this app.</p>
   </div>
 
   <div id="work" hidden>
@@ -137,24 +165,31 @@
         <input id="seek" type="range" min="0" max="1" step="any" value="0" aria-label="Position in video">
         <div class="moments segmented" id="moments" role="group" aria-label="Jump to a moment" hidden></div>
         <div class="controls">
-          <button id="back" class="icon" aria-label="Back one frame"><svg><use href="#i-back"/></svg></button>
           <button id="play" class="icon" aria-label="Play"><svg><use href="#i-play"/></svg></button>
-          <button id="next" class="icon" aria-label="Forward one frame"><svg><use href="#i-next"/></svg></button>
-          <div id="speeds" class="segmented" role="group" aria-label="Playback speed" hidden></div>
-        </div>
-        <div id="layers" hidden>
-          <button id="bare" aria-pressed="false">Lines only</button>
-          <select id="pro" aria-label="Compare with"></select>
+          <div id="layers" hidden>
+            <select id="speed" aria-label="Playback speed"><option value="0.25">¼×</option><option value="0.5">½×</option><option value="1">1×</option></select>
+            <button id="bare" aria-pressed="false">Lines only</button>
+            <select id="pro" aria-label="Compare with"></select>
+          </div>
         </div>
         <p id="proNote" class="small" hidden></p>
+        <div id="fix" hidden>
+          <p>Move to the right picture, then say what it is. The numbers update.</p>
+          <div class="controls">
+            <button id="back"><svg><use href="#i-back"/></svg>Back</button>
+            <button id="next">Forward<svg><use href="#i-next"/></svg></button>
+          </div>
+          <div class="row" id="fixMoments"></div>
+          <p id="fixProblem" role="alert" hidden></p>
+          <button id="fixDone">Done fixing</button>
+        </div>
       </div>
     </div>
 
     <div id="side">
-      <div id="clubWork"></div>
       <section id="trim">
         <h2>Which swing?</h2>
-        <p>If the video has more than one swing, move to each end of the one you want and mark it. If it has just one, go straight to checking.</p>
+        <p>Move the video to each end of the swing you want and mark it.</p>
         <div class="row">
           <button id="setFrom">Start here</button>
           <button id="setTo">End here</button>
@@ -164,28 +199,34 @@
         <button id="check" class="main">Check this swing</button>
       </section>
       <section id="results" hidden></section>
+      <div id="clubWork"></div>
     </div>
   </div>
 
-  <section id="session" hidden></section>
+  <section id="practice" hidden></section>
   <section id="progress" hidden></section>
 </main>
 
+<div id="toast" role="status" hidden><span>A new version is ready.</span><button id="update">Update</button></div>
+
 <section id="record" aria-label="Live recording" hidden>
-  <div id="cameraBox">
-    <video id="camera" playsinline muted></video>
-    <canvas id="cameraDraw" aria-hidden="true"></canvas>
-    <video id="replay" playsinline muted preload="auto" hidden></video>
-  </div>
-  <div id="liveStatus" role="status"><b id="liveTitle"></b><span id="liveHelp"></span></div>
-  <div id="liveLast" hidden></div>
-  <div class="camera-bar">
-    <button id="liveCancel">Cancel</button>
-    <button id="liveStop">Stop and check</button>
+  <div id="cameraArea">
+    <div id="cameraBox">
+      <video id="camera" playsinline muted></video>
+      <canvas id="cameraDraw" aria-hidden="true"></canvas>
+      <video id="replay" playsinline muted preload="auto" hidden></video>
+    </div>
+    <div id="liveStatus" role="status"><b id="liveTitle"></b><span id="liveHelp"></span></div>
+    <div id="clubLive"></div>
     <div class="camera-side">
       <button id="liveVoice" class="icon" aria-label="Read results out loud"><svg><use href="#i-voice"/></svg></button>
       <button id="liveFlip" class="icon" aria-label="Switch camera"><svg><use href="#i-flip"/></svg></button>
     </div>
+  </div>
+  <div id="liveLast" hidden></div>
+  <div class="camera-bar">
+    <button id="liveCancel">Cancel</button>
+    <button id="liveStop">Stop and check</button>
   </div>
 </section>
 <noscript>Swing Check needs JavaScript.</noscript>

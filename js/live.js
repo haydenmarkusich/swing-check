@@ -1,5 +1,6 @@
 // Records from the camera, watches for a finished swing, and hands back the clip.
-import { loadTracker, trackLive } from './pose.js';
+import { loadTracker } from './tracker.js';
+import { trackLive } from './pose.js';
 import { finishedSwing, framing } from './swing.js';
 import { skeleton } from './draw.js';
 import { follow } from './steady.js';
@@ -77,7 +78,7 @@ export async function recordSwing({ stream, video, canvas, onStatus, cancel, sto
       if (stop.aborted) return { blob: await recorder.stop(), last: MANUAL };
       if (!video.videoWidth) continue;
 
-      const p = trackLive(tracker, video, small);
+      const p = await trackLive(tracker, video, small);
       frames.push({ t: now, p });
       while (now - frames[0].t > WATCH) frames.shift();
 

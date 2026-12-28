@@ -1,5 +1,6 @@
 // Makes a new video of the swing with the lines drawn into it, by playing it and recording a canvas.
 import { TYPES } from './live.js';
+import { seek } from './pose.js';
 
 const LONG_SIDE = 1280;
 
@@ -14,11 +15,7 @@ export async function videoWithLines({ video, from, to, rate, paint, report, sig
   const ctx = canvas.getContext('2d');
   const draw = (t) => { ctx.drawImage(video, 0, 0, canvas.width, canvas.height); paint(ctx, canvas.width, canvas.height, t); report((t - from) / (to - from), canvas); };
 
-  await new Promise((resolve) => {
-    const timer = setTimeout(resolve, 4000);
-    video.addEventListener('seeked', () => { clearTimeout(timer); resolve(); }, { once: true });
-    video.currentTime = from;
-  });
+  await seek(video, from);
   signal.throwIfAborted();
   draw(from);
   const stream = canvas.captureStream(30), recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 8_000_000 }), parts = [];
@@ -30,18 +27,19 @@ export async function videoWithLines({ video, from, to, rate, paint, report, sig
     video.playbackRate = rate;
     await video.play();
     await new Promise((resolve, reject) => {
-      let last = from, moved = performance.now();
+      let last = from, moved = performance.now(), pushed = false;
       const next = () => (video.requestVideoFrameCallback ? video.requestVideoFrameCallback(step) : requestAnimationFrame(() => step(0, { mediaTime: video.currentTime })));
       const watch = setInterval(() => {
         if (signal.aborted) finish(reject, signal.reason);
         else if (video.ended) finish(resolve);
-        else if (performance.now() - moved > 4000) finish(reject, new Error('stalled'));
+        else if (performance.now() - moved > 6000) finish(reject, new Error('stalled'));
+        else if (performance.now() - moved > 2000 && !pushed) { pushed = true; video.currentTime = last; video.play().catch(() => {}); } // a busy device can get stuck, and asking again frees it
       }, 100);
       let over = false;
       const finish = (fn, arg) => { over = true; clearInterval(watch); fn(arg); };
       const step = (_, { mediaTime }) => {
         if (over) return;
-        if (mediaTime !== last) { last = mediaTime; moved = performance.now(); }
+        if (mediaTime !== last) { last = mediaTime; moved = performance.now(); pushed = false; }
         draw(Math.min(mediaTime, to));
         if (mediaTime >= to) finish(resolve); else next();
       };

@@ -181,6 +181,14 @@ test('live: standing, a waggle and a half swing back do not count', () => {
   const waggle = [...f, ...back].map((x, i) => ({ p: x.p, t: i / 30 }));
   same(finishedSwing(waggle), null, 'waggle');
 });
+test('live: a leaning phone is noticed, a foot pulled back a little is not', () => {
+  const [{ p }] = swing({ noise: 0 }), about = { x: 0.5, y: 0.5 };
+  const lean = (deg) => { const [c, s] = [Math.cos(deg * Math.PI / 180), Math.sin(deg * Math.PI / 180)]; return p.map((q) => ({ ...q, x: about.x + (q.x - about.x) * c - (q.y - about.y) * s, y: about.y + (q.x - about.x) * s + (q.y - about.y) * c })); };
+  same(framing(p, 1), 'ready', 'level');
+  same(framing(lean(4), 1), 'ready', '4 degrees');
+  same(framing(lean(13), 1), 'tilt', '13 degrees');
+  same(framing(lean(-13), 1), 'tilt', '13 degrees the other way');
+});
 test('live: framing advice', () => {
   const [{ p }] = swing({}), move = (fn) => p.map((q) => ({ ...q, ...fn(q) }));
   same(framing(p, 1), 'ready', 'fine'); same(framing(null, 1), 'nobody', 'empty');
@@ -292,9 +300,11 @@ const HANDS = [15, 16], away = (a, b, joints, from, to) => {
   return Math.sqrt(sum / n);
 };
 for (const [fps, slow, share] of [[30, 1, 0.95], [60, 1, 0.75], [60, 6, 0.4]]) test(`steadying brings wobbly lines closer to the real swing at ${fps} fps${slow > 1 ? ' in slow motion' : ''}`, () => {
-  const truth = swing({ fps, slow, noise: 0 }), rough = swing({ fps, slow, noise: 0.012 }), m = findMoments(truth), calm = steady(rough, m);
+  const truth = swing({ fps, slow, noise: 0 }), m = findMoments(truth);
+  // One downswing at 30 fps is only 8 pictures, so a single wobbly swing says little. This averages 20.
+  const tries = Array.from({ length: 20 }, () => { const rough = swing({ fps, slow, noise: 0.012 }); return [rough, steady(rough, m)]; });
   for (const [name, a, b, most] of [['whole swing', m.setup, m.finish, share], ['downswing', m.top, m.impact, fps === 30 ? 1.15 : 1]]) {
-    const was = away(rough, truth, HANDS, a, b), now = away(calm, truth, HANDS, a, b);
+    const mean = (which) => tries.reduce((sum, t) => sum + away(t[which], truth, HANDS, a, b), 0) / tries.length, was = mean(0), now = mean(1);
     if (now > was * most) throw new Error(`${name}: ${now.toFixed(4)} from ${was.toFixed(4)}`);
   }
 });
@@ -350,6 +360,20 @@ test('results read well out loud', () => {
   same(/^Head movement \d+ percent, (good|close|needs work)\. Tempo [\d.]+ to 1\./.test(text), true, text);
   same(/[%°×–]/.test(spoken(describe(read({ sideOn: true }).r, true)) + text), false, 'no symbols');
 });
+
+// Phones only fetch a new version when this list changes, so a forgotten stamp.command would keep them on the old one.
+{
+  const list = JSON.parse((await (await fetch('../sw.js')).text()).match(/const FILES = (\{[^}]*\});/)[1]);
+  const wrong = (await Promise.all(Object.entries(list).map(async ([path, want]) => {
+    const sum = await crypto.subtle.digest('SHA-256', await (await fetch(`../${path}`)).arrayBuffer());
+    return [...new Uint8Array(sum)].map((b) => b.toString(16).padStart(2, '0')).join('').startsWith(want) ? null : path;
+  }))).filter(Boolean);
+  const page = await (await fetch('../index.html')).text(), asked = [...page.matchAll(/(?:href|src)="((?:js|css|example)\/[^"]+)"/g)].map((m) => m[1]);
+  test('sw.js lists every file as it is now', () => {
+    same(wrong.join(), '', 'changed since stamp.command was run');
+    same(asked.filter((f) => !(f in list)).join(), '', 'missing from the list');
+  });
+}
 
 document.title = failed ? `${failed} failed` : 'all passed';
 document.body.dataset.done = '1';

@@ -310,6 +310,8 @@ export function finishedSwing(frames) {
   return { from: t('setup'), to: t('finish') };
 }
 
+const LEAN = 9 * Math.PI / 180; // a foot pulled back a little already looks like 4 degrees
+
 // For live recording: is the golfer placed well enough to be measured?
 // aspect is the picture's width divided by its height. Returns 'ready' for a front view and
 // 'ready-side' for a side view, or null when it can't tell because the arms are up.
@@ -328,7 +330,11 @@ export function framing(p, aspect) {
   const hands = mid(p[POINT.leftWrist], p[POINT.rightWrist]);
   const down = hands.y > mid(p[POINT.leftHip], p[POINT.rightHip]).y - torso * 0.3;
   if (!down) return null; // mid-swing the shoulders turn, so their width says nothing about the camera
-  if (across >= torso * FACE_ON_MIN) return 'ready';
+  if (across >= torso * FACE_ON_MIN) {
+    // From the front the feet are level, so if they aren't, the phone is leaning.
+    const wide = Math.abs(feet[0].x - feet[1].x);
+    return wide > torso * 0.3 && Math.abs(feet[0].y - feet[1].y) > wide * Math.tan(LEAN) ? 'tilt' : 'ready';
+  }
   return Math.abs(across) < torso * SIDE_ON_MAX ? 'ready-side' : 'turn';
 }
 

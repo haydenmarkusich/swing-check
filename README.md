@@ -16,13 +16,13 @@ Checks a golf swing from a video. It tracks the body, finds setup, top, impact a
 
 The ranges are starting points based on common coaching advice. They are all in `RANGES` and `CLUBS` at the top of `js/swing.js`.
 
-**Try it:** [haydenmarkusich.github.io/swing-check](https://haydenmarkusich.github.io/swing-check/). Tap the front or side view example to watch it check a swing.
+**Try it:** [haydenmarkusich.github.io/swing-check](https://haydenmarkusich.github.io/swing-check/). Tap an example to watch it check a pro. It has three screens: Check, Practice and Progress.
 
 ## Lines only, and comparing swings
 
 After a check, "Lines only" hides the video and shows the body lines on black. "Compare with" puts another swing's lines behind yours: one of your past swings, or a real LPGA pro's. They're fitted to your body size and feet position, mirrored if you're left-handed, and timed to your setup, top, impact and finish. Each result then also shows the other swing's number. The pro has iron and driver swings from the front and side.
 
-Progress has "Compare two swings", which plays any two saved swings together without needing the videos.
+"Compare" in Progress plays any two saved swings together without needing the videos.
 
 To add a pro swing, open `/tests/make-pro.html`, pick a video, and paste the line it makes into `js/pro-data.js`. Only use videos whose license allows it, and slow motion works best: at normal speed the hands blur and can't be followed well enough to be a guide.
 
@@ -30,11 +30,11 @@ Height isn't asked for because it wouldn't change anything: every number is an a
 
 ## Live recording
 
-Tap Record one swing and lean the phone where it can see you from the front or side. It says when you're in frame, beeps when it's ready, stops by itself after a full swing, and plays the swing back in slow motion with the results. "Stop and check" ends it by hand. Tempo from a live recording is rougher than from an uploaded slow-motion video.
+Tap Record a swing and lean the phone where it can see you from the front or side. It says when you're in frame, warns you if the phone is leaning or at an in-between angle, beeps when it's ready, stops by itself after a full swing, and plays the swing back in slow motion with the results. "Stop and check" ends it by hand. Tempo from a live recording is rougher than from an uploaded slow-motion video.
 
 ## Practice session
 
-Tap Practice session, set the phone down, and hit balls. It records and checks each swing, then gets ready for the next. The last result stays on screen, and you can mark the shot as good, left, right or a mishit. "End session" shows your averages and every swing. The newest 20 videos can be watched until the page is closed or a new swing is started. They're never saved unless you save them.
+Open Practice, tap Start session, set the phone down, and hit balls. It records and checks each swing, then gets ready for the next. The last result shows in numbers you can read from the ball, and you can mark the shot as good, left, right or a mishit. You can change clubs at any time, and it counts from the next swing. "End session" shows your averages for each club and every swing. The newest 20 videos can be watched until the app is closed or a new session is started. They're never saved unless you save them.
 
 Results are read out loud in a session. The speaker button turns that off. Only voices built into the device are used, because some browsers send the text to a server for other voices.
 
@@ -42,11 +42,21 @@ Results are read out loud in a session. The speaker button turns that off. Only 
 
 - **Consistency** scores how alike your last swings with one club measured, out of 100. It needs 5 swings.
 - **Your good shots** compares the swings you marked good with the rest, and only calls something different when the gap is big and steady. It needs 5 of each with one club.
-- **Practice goal** tracks one measurement for 1 or 2 weeks and gives you a drill for it. Set it in Progress or from a result.
+- **Practice goal** tracks one measurement for 1 or 2 weeks and gives you a drill for it. Set it in Practice or from a result.
 
 ## Saving the video
 
-"Save video with lines" on a result makes a video of the swing with the lines drawn on it. It's made in the browser by playing the swing once, so it takes about as long as the clip. Browsers that can't record video say so.
+"Save or share with lines" on a result makes a video of the swing with the lines drawn on it. It's made in the browser by playing the swing once, so it takes about as long as the clip. Browsers that can't record video say so.
+
+## Uploading
+
+A video of a minute or less is checked right away, and the swing in it is found by itself. "Check another swing in this video" lets you mark a different part. Longer videos ask for the part first.
+
+## Without signal
+
+After the first visit the app keeps itself on the device, including the body tracker (about 12 MB), so it opens quickly and works with no signal. New versions are downloaded in the background, and the app offers to switch.
+
+**After changing any file, run `stamp.command`.** It updates the file list in `sw.js`, which is how phones notice there's a new version. The tests fail if it was forgotten. This is switched off on `localhost`, unless you add `?offline` to the address.
 
 ## Run it on a computer
 
@@ -58,28 +68,33 @@ From the front, face the golfer's chest. From the side, stand behind the hands a
 
 ## Progress
 
-Every swing you check is added to Progress, with a chart for each measurement. The numbers and body lines are kept in the browser's local storage, and no video. The newest 300 swings keep their lines (about 4 KB each). Swings checked before lines were saved only have numbers. Checking the same video again adds the lines. "Save a backup" writes them to a file with your shot marks and goal, and "Load a backup" adds them on another device.
+Every swing you check is added to Progress. Trends has a chart for each measurement, Compare plays two swings together, and Swings lists them all. The numbers and body lines are kept in the browser's local storage, and no video. The newest 300 swings keep their lines (about 4 KB each). Swings checked before lines were saved only have numbers. Checking the same video again adds the lines. "Save a backup" writes them to a file with your shot marks and goal, and "Load a backup" adds them on another device.
 
 ## Privacy
 
-Everything runs in the browser and no video is uploaded. The MediaPipe library sends usage statistics to Google by default. The `Content-Security-Policy` line in `index.html` blocks that, so keep it.
+Everything runs in the browser and no video is uploaded. The MediaPipe library sends usage statistics to Google by default. The `Content-Security-Policy` line in `index.html` blocks that, so keep it. The tracker runs in a background worker, which only follows that line because `js/tracker.js` starts it from a blob. `js/track-worker.js` and `sw.js` also refuse any other site.
 
 ## Files
 
 - `js/swing.js`: finds the swing and measures it. No browser code.
-- `js/pose.js`: reads the video and tracks the body
+- `js/pose.js`: reads the video. It reads about 30 pictures a second, then every picture from the middle of the backswing to impact
+- `js/tracker.js`, `js/track-worker.js`: the body tracker, in the background where the browser allows it
+- `js/home.js`: the start screen
+- `js/figure.js`: saved swings as moving lines
+- `js/offline.js`, `sw.js`: keep the app on the device
 - `js/live.js`: records from the camera and notices when a swing has finished
-- `js/session.js`: the practice session and its summary
+- `js/practice.js`: the practice screen and session summary
 - `js/voice.js`: reads results out loud
 - `js/share.js`: makes the video with the lines on it
 - `js/insights.js`: consistency, good shots and goal progress. No browser code
 - `js/goal.js`: the practice goal
 - `js/dom.js`, `js/save.js`: small helpers for page elements and saving files
+- `stamp.command`: run after every change, see above
 - `js/steady.js`: takes the twitching out of the drawn lines. Measurements use the original readings
 - `js/draw.js`: draws the body lines and head rings
 - `js/advice.js`: the words and drills for each result
 - `js/history.js`: saves past results in the browser and works out trends
-- `js/progress.js`: the progress charts and table
+- `js/progress.js`: the progress charts and list of swings
 - `js/lines.js`: turns a swing into lines that can be kept, and fits them over another swing
 - `js/compare.js`: the two-swing viewer in Progress
 - `js/pro-data.js`: the pro's body points. from the same video as the examples (CC0)

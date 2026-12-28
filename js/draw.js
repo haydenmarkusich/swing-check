@@ -5,19 +5,20 @@ const LEFT = [[POINT.leftShoulder, POINT.leftElbow], [POINT.leftElbow, POINT.lef
 const RIGHT = LEFT.map(([a, b]) => [a + 1, b + 1]); // right-side points come straight after left ones
 const TRUNK = [[POINT.leftShoulder, POINT.rightShoulder], [POINT.leftHip, POINT.rightHip], [POINT.leftShoulder, POINT.leftHip], [POINT.rightShoulder, POINT.rightHip]];
 
-export function skeleton(ctx, p, h, leadIsLeft) {
+// weight: how thick the lines are. Small pictures need thicker ones.
+export function skeleton(ctx, p, h, leadIsLeft, weight = 1) {
   const line = (pairs, color) => {
     ctx.beginPath();
     for (const [a, b] of pairs) { ctx.moveTo(p[a].x * h, p[a].y * h); ctx.lineTo(p[b].x * h, p[b].y * h); }
-    ctx.strokeStyle = 'rgb(0 0 0 / .4)'; ctx.lineWidth = h * 0.009; ctx.stroke();
-    ctx.strokeStyle = color; ctx.lineWidth = h * 0.005; ctx.stroke();
+    ctx.strokeStyle = 'rgb(0 0 0 / .4)'; ctx.lineWidth = h * 0.009 * weight; ctx.stroke();
+    ctx.strokeStyle = color; ctx.lineWidth = h * 0.005 * weight; ctx.stroke();
   };
   ctx.lineCap = ctx.lineJoin = 'round';
   line(TRUNK, '#ffffff');
   line(leadIsLeft ? RIGHT : LEFT, '#5cc8ff');
   line(leadIsLeft ? LEFT : RIGHT, '#ff8a3d');
   ctx.fillStyle = '#ffffff';
-  for (const j of new Set([...LEFT, ...RIGHT].flat())) { ctx.beginPath(); ctx.arc(p[j].x * h, p[j].y * h, h * 0.0045, 0, Math.PI * 2); ctx.fill(); }
+  for (const j of new Set([...LEFT, ...RIGHT].flat())) { ctx.beginPath(); ctx.arc(p[j].x * h, p[j].y * h, h * 0.0045 * Math.min(2, weight), 0, Math.PI * 2); ctx.fill(); }
 }
 
 const headOf = (p) => ({ x: (p[POINT.leftEar].x + p[POINT.rightEar].x) / 2, y: (p[POINT.leftEar].y + p[POINT.rightEar].y) / 2 });
@@ -35,9 +36,9 @@ export function setupLines(ctx, start, h) {
 }
 
 // Plain rings for the heads, for when there's no picture to see them in.
-export function head(ctx, p, r, h, color = '#ffffff') {
+export function head(ctx, p, r, h, weight = 1) {
   const q = headOf(p);
-  ctx.strokeStyle = color; ctx.lineWidth = h * 0.005;
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = h * 0.005 * weight;
   ctx.beginPath(); ctx.arc(q.x * h, q.y * h, r * h, 0, Math.PI * 2); ctx.stroke();
 }
 
