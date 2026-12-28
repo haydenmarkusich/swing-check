@@ -2,6 +2,7 @@
 import { loadTracker, trackLive } from './pose.js';
 import { finishedSwing, framing } from './swing.js';
 import { skeleton } from './draw.js';
+import { follow } from './steady.js';
 
 const WATCH = 6;       // seconds of movement kept for spotting a swing
 const RESTART = 20;    // start a fresh recording after this long without a swing
@@ -60,6 +61,7 @@ export async function recordSwing({ video, canvas, facing, onStatus, cancel, sto
 
     recorder = startRecorder(stream);
     const small = document.createElement('canvas'), ctx = canvas.getContext('2d');
+    const calm = follow(); // only for drawing: spotting the swing uses the readings as they are
     let frames = [], status = 'loading', next = null, since = 0, checked = 0;
 
     for (;;) {
@@ -76,7 +78,8 @@ export async function recordSwing({ video, canvas, facing, onStatus, cancel, sto
 
       if (canvas.width !== small.width || canvas.height !== small.height) { canvas.width = small.width; canvas.height = small.height; }
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      if (p) skeleton(ctx, p, canvas.height, true);
+      const shown = calm(p, now);
+      if (shown) skeleton(ctx, shown, canvas.height, true);
 
       // Only change the message once the new answer has held for a moment. While the arms are
       // moving the answer can flicker, and a flicker shouldn't be read out or beeped.

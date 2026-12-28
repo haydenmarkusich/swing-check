@@ -83,3 +83,37 @@ function steadyPart(frames, span) {
   }
   return calm;
 }
+
+// The same idea for the live preview, where the next frames aren't known yet. Each point follows
+// its readings lazily while it's slow and closely while it's quick (a "one euro" filter), so a still
+// golfer looks still and a swing doesn't lag. Returns a function: give it each reading, get what to draw.
+const EASE = 0.5, QUICKEN = 4;       // lower EASE is calmer at rest, higher QUICKEN keeps up better
+const SENSE = 3;                      // how quickly a change of speed is noticed
+const HOLD = 0.12;                   // seconds to keep showing the body when it isn't found
+export function follow() {
+  let held = null, seen = 0; // held: what was drawn last (p), and each point's position and speed (at)
+  const pull = (cutoff, dt) => 1 / (1 + 1 / (2 * Math.PI * cutoff * dt));
+  return (p, t) => {
+    if (!p) { if (held && t - seen > HOLD) held = null; return held?.p ?? null; }
+    const dt = t - seen;
+    seen = t;
+    const torso = torsoOf([{ p }]) || 0.2;
+    if (!held || dt > 0.5 || dt <= 0) { held = { p, at: p.map((q) => ({ x: q.x, y: q.y, vx: 0, vy: 0 })) }; return p; }
+    const { leftWrist: l, rightWrist: r } = POINT;
+    const out = p.slice();
+    for (const j of KEPT) {
+      let q = p[j];
+      // One hand hidden and the other clear, both near the club a moment ago: trust the clear one.
+      const other = j === l ? r : j === r ? l : -1;
+      if (other >= 0 && q.v < 0.5 && p[other].v > 0.7 && Math.hypot(q.x - p[other].x, q.y - p[other].y) > torso * 0.35 && Math.hypot(held.p[l].x - held.p[r].x, held.p[l].y - held.p[r].y) < torso * 0.4) q = p[other];
+      // Speed keeps its direction, so a wobble back and forth cancels out and doesn't count as moving.
+      const h = held.at[j], settle = pull(SENSE, dt);
+      h.vx += ((q.x - h.x) / dt / torso - h.vx) * settle; h.vy += ((q.y - h.y) / dt / torso - h.vy) * settle;
+      const k = pull((EASE + QUICKEN * Math.hypot(h.vx, h.vy)) * (0.4 + 0.6 * q.v), dt);
+      h.x += (q.x - h.x) * k; h.y += (q.y - h.y) * k;
+      out[j] = { x: h.x, y: h.y, v: q.v };
+    }
+    held.p = out;
+    return out;
+  };
+}

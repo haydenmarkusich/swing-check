@@ -2,7 +2,7 @@
 // that the analysis reads the same numbers back.
 import { findMoments, measure, fillGaps, blend, splitAtCuts, turningPoints, finishedSwing, framing, SwingError } from '../js/swing.js';
 import { describe, VIEWS } from '../js/advice.js';
-import { steady } from '../js/steady.js';
+import { steady, follow } from '../js/steady.js';
 import { trend } from '../js/history.js';
 import { PROS, makePro, fitted, standing, linesOf, pack, unpack, isPacked } from '../js/lines.js';
 
@@ -312,6 +312,16 @@ test('a hand that reads far from the club is brought back to the other one', () 
   const got = steady(bad, m);
   for (const i of [m.top - 40, m.top, m.top + 20]) near(Math.hypot(got[i].p[16].x - f[i].p[16].x, got[i].p[16].y - f[i].p[16].y), 0, 0.02, `frame ${i - m.top} from the top`);
   same(bad[m.top].p[16].v, 0.2, 'the readings themselves are left alone');
+});
+
+test('the live preview is calmer at rest, keeps up with a swing, and drops a lost body', () => {
+  const truth = swing({ fps: 30, wait: 2, noise: 0 }), rough = swing({ fps: 30, wait: 2, noise: 0.012 }), m = findMoments(truth);
+  const run = (frames) => { const go = follow(); return frames.map((f) => ({ t: f.t, p: go(f.p, f.t) })); };
+  const shake = (f) => { let sum = 0; for (let i = 20; i < 50; i++) for (const j of JOINTS) sum += Math.hypot(f[i + 1].p[j].x - f[i].p[j].x, f[i + 1].p[j].y - f[i].p[j].y); return sum; };
+  if (shake(run(rough)) > shake(rough) * 0.4) throw new Error(`still shaking: ${(shake(run(rough)) / shake(rough)).toFixed(2)}`);
+  near(away(run(truth), truth, HANDS, m.setup, m.finish), 0, 0.03, 'lag');
+  const go = follow(), p = truth[0].p;
+  go(p, 1); same(go(null, 1.05) !== null, true, 'one missed frame'); same(go(null, 1.3), null, 'gone'); same(go(p, 1.4), p, 'back again');
 });
 
 document.title = failed ? `${failed} failed` : 'all passed';
