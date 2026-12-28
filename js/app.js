@@ -499,3 +499,12 @@ function refresh(moments) {
   showResults();
   paint(video.currentTime);
 }
+
+/* ---------- ready ---------- */
+
+// These start switched off in the page, so a tap can't be lost while this code is still loading.
+for (const id of ['toProgress', 'live', 'example', 'exampleFront', 'exampleSide']) $(id).disabled = false;
+// A video may already have been chosen by then too.
+document.body.dataset.ready = 'yes'; // see boot.js
+const early = $('file').files[0];
+if (early) { $('file').value = ''; open(early); }

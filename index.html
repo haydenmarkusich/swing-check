@@ -13,6 +13,15 @@
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="css/style.css">
+<link rel="modulepreload" href="js/app.js">
+<link rel="modulepreload" href="js/pose.js">
+<link rel="modulepreload" href="js/swing.js">
+<link rel="modulepreload" href="js/live.js">
+<link rel="modulepreload" href="js/draw.js">
+<link rel="modulepreload" href="js/advice.js">
+<link rel="modulepreload" href="js/history.js">
+<link rel="modulepreload" href="js/progress.js">
+<link rel="modulepreload" href="vendor/mediapipe/vision_bundle.js">
 </head>
 <body>
 <svg hidden>
@@ -28,7 +37,7 @@
 <header>
   <h1><img src="icon.svg" alt="" width="28" height="28">Swing Check</h1>
   <nav>
-    <button id="toProgress">Progress</button>
+    <button id="toProgress" disabled>Progress</button>
     <button id="again" hidden>New swing</button>
   </nav>
 </header>
@@ -45,15 +54,16 @@
         </div>
       </div>
       <div class="actions">
-        <button id="live" class="main"><svg><use href="#i-record"/></svg>Record live</button>
+        <button id="live" class="main" disabled><svg><use href="#i-record"/></svg>Record live</button>
         <label class="button" for="file"><svg><use href="#i-upload"/></svg>Upload a video</label>
         <input id="file" type="file" accept="video/*">
       </div>
+      <p id="loadProblem" class="notice" role="alert" hidden>Swing Check didn’t load completely, probably because of a weak connection. <a href="">Reload the page</a></p>
       <p id="startProblem" class="notice" role="alert" hidden></p>
       <p class="small">Videos stay on this device. Nothing is sent anywhere.</p>
     </section>
 
-    <button id="example" class="demo">
+    <button id="example" class="demo" disabled>
       <img src="example/result.jpg" width="900" height="1125" alt="A golfer at impact with lines drawn over their arms, legs and body, and rings showing how far their head has moved.">
       <span class="demo-label"><svg><use href="#i-play"/></svg><span class="say">See an example</span></span>
     </button>
@@ -65,12 +75,12 @@
           <figure>
             <img src="example/front.jpg" width="600" height="800" alt="A golfer over the ball, seen from the front. Their chest faces the camera and their whole body is in view.">
             <figcaption><b>From the front</b>Chest facing the camera. Measures stance, head movement, sway and lead arm.</figcaption>
-            <button id="exampleFront"><svg><use href="#i-play"/></svg><span class="say">Front example</span></button>
+            <button id="exampleFront" disabled><svg><use href="#i-play"/></svg><span class="say">Front example</span></button>
           </figure>
           <figure>
             <img src="example/side.jpg" width="600" height="800" alt="The same golfer seen from the side. The camera is behind them, looking toward where the ball will go.">
             <figcaption><b>From the side</b>Behind the hands, looking toward the target. Measures posture, knees and hips.</figcaption>
-            <button id="exampleSide"><svg><use href="#i-play"/></svg><span class="say">Side example</span></button>
+            <button id="exampleSide" disabled><svg><use href="#i-play"/></svg><span class="say">Side example</span></button>
           </figure>
         </div>
         <ul class="tips">
@@ -144,6 +154,7 @@
   </div>
 </section>
 <noscript>Swing Check needs JavaScript.</noscript>
+<script src="js/boot.js"></script>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>
