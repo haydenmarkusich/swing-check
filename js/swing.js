@@ -19,10 +19,21 @@ export const MOMENTS = ['setup', 'top', 'impact', 'finish'];
 // Target ranges. These are starting points based on common coaching advice,
 // not limits taken from a study. Change them here and the whole app follows.
 export const RANGES = {
-  tempo: { good: [2.5, 3.5], close: [2.0, 4.2] },   // backswing time / downswing time
+  tempo: { good: [2.5, 4.5], close: [2.0, 5.5] },   // backswing time / downswing time
   head: { good: 20, close: 35 },                    // % of shoulder width
   sway: { good: 15, close: 30 },                    // % of shoulder width
   arm: { good: 145, close: 125 },                   // degrees at the elbow; a straight arm reads 150 to 180 on video
+};
+
+// What changes with the club. Stance is the distance between the ankles divided by the distance
+// between the shoulder joints. The usual advice is feet about shoulder width for a wedge, getting
+// wider up to the driver. headBack is extra room for the head to drift away from the target.
+// Tempo, sway and lead arm are the same for every club: there's no good evidence for changing them.
+export const CLUBS = {
+  driver: { name: 'Driver', stance: { good: [1.2, 1.7], close: [1.0, 1.9] }, headBack: 7 },
+  wood: { name: 'Fairway wood or hybrid', stance: { good: [1.1, 1.6], close: [0.9, 1.8] }, headBack: 0 },
+  iron: { name: 'Iron', stance: { good: [1.0, 1.4], close: [0.8, 1.6] }, headBack: 0 },
+  wedge: { name: 'Wedge', stance: { good: [0.8, 1.2], close: [0.7, 1.4] }, headBack: 0 },
 };
 
 const TYPICAL_DOWNSWING = 0.26; // seconds, used only to guess how much a clip is slowed down
@@ -257,9 +268,15 @@ function guessSlowdown(downswing) {
 }
 
 const grade = (value, good, close) => (value <= good ? 'good' : value <= close ? 'close' : 'work');
+// Judged on the number people see (one decimal), so the verdict never disagrees with it.
+const gradeRange = (value, { good, close }) => {
+  const shown = Math.round(value * 10) / 10;
+  return shown >= good[0] && shown <= good[1] ? 'good' : shown >= close[0] && shown <= close[1] ? 'close' : 'work';
+};
 
-// moments: frame indexes for setup, top, impact and finish.
-export function measure(frames, moments) {
+// moments: frame indexes for setup, top, impact and finish. club: a key of CLUBS, or nothing.
+export function measure(frames, moments, club) {
+  const forClub = CLUBS[club] ?? null;
   const { setup, top, impact, finish } = moments;
   if (!(setup < top && top < impact && impact < finish)) throw new SwingError('order');
   const span = impact - top;
@@ -298,10 +315,8 @@ export function measure(frames, moments) {
     downswing: downswing / slowdown,
     frames: span,
   };
-  const { good, close } = RANGES.tempo;
-  tempo.grade = tempo.value >= good[0] && tempo.value <= good[1] ? 'good'
-    : tempo.value >= close[0] && tempo.value <= close[1] ? 'close' : 'work';
-  tempo.quick = tempo.value < good[0];
+  tempo.grade = gradeRange(tempo.value, RANGES.tempo);
+  tempo.quick = tempo.value < (RANGES.tempo.good[0] + RANGES.tempo.good[1]) / 2;
   if (moments.setupFound === false) tempo.grade = 'unsure';
 
   // Side-to-side movement since setup, as a share of shoulder width. Positive is toward
@@ -321,7 +336,15 @@ export function measure(frames, moments) {
     inBackswing: headAt <= top,
     at: headAt,
   };
-  head.grade = grade(head.value, RANGES.head.good, RANGES.head.close);
+  const extra = forClub && !head.towardTarget ? forClub.headBack : 0;
+  head.limit = RANGES.head.good + extra;
+  head.grade = grade(head.value, head.limit, RANGES.head.close + extra);
+
+  const stance = {
+    value: restOf((p) => Math.abs(p[POINT.leftAnkle].x - p[POINT.rightAnkle].x)) / shoulders,
+    seen: restOf((p) => Math.min(p[POINT.leftAnkle].v, p[POINT.rightAnkle].v)),
+  };
+  stance.grade = stance.seen < 0.4 ? 'unsure' : forClub ? gradeRange(stance.value, forClub.stance) : 'club';
 
   const hipDrift = drift((p) => mid(p[POINT.leftHip], p[POINT.rightHip]));
   let swayAt = setup;
@@ -348,7 +371,7 @@ export function measure(frames, moments) {
   arm.grade = arm.value >= RANGES.arm.good ? 'good' : arm.value >= RANGES.arm.close ? 'close' : 'work';
   if (arm.seen < 0.4 || !arm.reached) arm.grade = 'unsure';
 
-  if (!faceOn) for (const m of [head, sway, arm]) m.grade = 'angle';
+  if (!faceOn) for (const m of [stance, head, sway, arm]) m.grade = 'angle';
 
-  return { tempo, head, sway, arm, faceOn, behind: wide && behind, slowdown, target, leadIsLeft, shoulders, viewRatio: shoulders / torso };
+  return { club: forClub ? club : null, tempo, stance, head, sway, arm, faceOn, behind: wide && behind, slowdown, target, leadIsLeft, shoulders, viewRatio: shoulders / torso };
 }

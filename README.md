@@ -1,15 +1,16 @@
 # Swing Check
 
-Checks a golf swing from a video. It tracks the body, finds setup, top, impact and finish, and measures four things:
+Checks a golf swing from a video. It tracks the body, finds setup, top, impact and finish, and measures five things. You choose the club, which sets the range for stance width and gives the head a little more room with a driver:
 
 | | What it measures | Good |
 |---|---|---|
-| Tempo | Backswing time compared with downswing time | 2.5 to 3.5 |
+| Tempo | Backswing time compared with downswing time | 2.5 to 4.5 |
+| Stance width | Distance between the ankles compared with the shoulders | depends on the club |
 | Head movement | Furthest the head drifts sideways before impact | under 20% of shoulder width |
 | Sway | How far the hips slide away from the target in the backswing | under 15% of shoulder width |
 | Lead arm | Elbow angle when the arm is level with the ground | 145° or more |
 
-The ranges are starting points based on common coaching advice. They are all in `RANGES` at the top of `js/swing.js`.
+The ranges are starting points based on common coaching advice. They are all in `RANGES` and `CLUBS` at the top of `js/swing.js`.
 
 **Try it:** [haydenmarkusich.github.io/swing-check](https://haydenmarkusich.github.io/swing-check/). Tap "See an example" to watch it check a swing.
 
@@ -19,7 +20,7 @@ Double-click `start.command`, or run `python3 -m http.server` here and open the 
 
 ## Filming
 
-Film facing the golfer's chest, phone still, whole body in view, in slow motion if possible. Tempo also works from the side, less exactly. The other three need the front view.
+Film facing the golfer's chest, phone still, whole body in view, in slow motion if possible. Tempo also works from the side, less exactly. The rest need the front view.
 
 ## Privacy
 
@@ -37,7 +38,8 @@ Everything runs in the browser and no video is uploaded. The MediaPipe library s
 
 ## Known limits
 
-- The club and ball aren't tracked.
+- The club and ball aren't tracked, so the app can't tell which club you're using. You choose it.
+- It's made for full swings, not putts, chips or pitches.
 - At the top of the swing the lead shoulder turns under the chin, so the arms can be drawn wrong there. That's why the lead arm is measured earlier.
 - Slow-motion clips need to be slowed for the whole swing. If the speed changes partway through, tempo will be wrong.
 

@@ -1,5 +1,5 @@
 import { trackSwing, loadTracker } from './pose.js';
-import { MOMENTS, POINT, measure, indexAt, blend } from './swing.js';
+import { MOMENTS, POINT, CLUBS, measure, indexAt, blend } from './swing.js';
 import { describe, PROBLEMS } from './advice.js';
 
 const $ = (id) => document.getElementById(id);
@@ -14,6 +14,18 @@ function el(tag, props = {}, ...kids) {
   node.append(...kids.filter((k) => k != null));
   return node;
 }
+
+/* ---------- the club ---------- */
+
+const saved = { // the last club used; private browsing can refuse to store it, which is fine
+  get() { try { return localStorage.getItem('club') ?? ''; } catch { return ''; } },
+  set(v) { try { localStorage.setItem('club', v); } catch { /* not kept */ } },
+};
+$('club').append(new Option('Choose a club', ''), ...Object.entries(CLUBS).map(([k, c]) => new Option(c.name, k)));
+$('club').addEventListener('change', () => {
+  if (!example) saved.set($('club').value);
+  if (swing) refresh(swing.moments); // the tracking doesn't change, only how it's judged
+});
 
 /* ---------- choosing a video ---------- */
 
@@ -41,6 +53,7 @@ $('example').addEventListener('click', async () => {
     if ($('pick').hidden) return; // they picked their own video while this was loading
     open(file);
     example = true;
+    $('club').value = 'iron';
     scrollTo(0, 0);
     button.textContent = 'See an example';
   } catch {
@@ -56,6 +69,7 @@ function open(file) {
   $('results').hidden = $('moments').hidden = $('speeds').hidden = true;
   $('trim').hidden = false;
   $('check').disabled = true;
+  $('club').value = CLUBS[saved.get()] ? saved.get() : '';
   problem(null);
   $('trimText').textContent = '';
   video.playbackRate = 1;
@@ -122,7 +136,7 @@ $('check').addEventListener('click', async () => {
       if (frame.p) skeleton(ctx, frame.p, live.height, true);
     }, mine.signal);
     mine.signal.throwIfAborted();
-    const measured = measure(found.frames, found.moments);
+    const measured = measure(found.frames, found.moments, $('club').value);
     swing = found; result = measured;
     showResults();
     jump(example ? 0 : swing.moments.top);
@@ -233,6 +247,7 @@ function paint(t) {
 
 function showResults() {
   const { list, focus } = describe(result);
+  const old = $('speeds').hidden ? 0 : $('speeds').querySelector('[aria-pressed="true"]')?.dataset.k;
   $('trim').hidden = true;
   $('moments').hidden = $('speeds').hidden = $('results').hidden = false;
   [seek.min, seek.max] = bounds();
@@ -254,17 +269,17 @@ function showResults() {
     b.dataset.k = k; b.setAttribute('aria-label', k === 1 ? 'Full speed' : `${name} speed`);
     return b;
   }));
-  pickSpeed(0.25);
+  pickSpeed(+old || 0.25);
 
-  const where = { top: swing.moments.top, head: result.head.at, sway: result.sway.at, arm: result.arm.at };
-  const measured = list.some((m) => m.grade !== 'angle' && m.grade !== 'unsure');
+  const where = { top: swing.moments.top, setup: swing.moments.setup, head: result.head.at, sway: result.sway.at, arm: result.arm.at };
+  const measured = list.some((m) => !['angle', 'unsure', 'club'].includes(m.grade));
   const top = el('div', { className: 'focus' },
     el('h2', { textContent: focus ? focus.title : !result.faceOn ? 'Film from the front for a full check' : measured ? 'Nothing stands out' : 'Not enough to go on' }),
     el('p', { textContent: focus ? focus.fix : !result.faceOn ? 'Head movement, sway and lead arm need a view of the golfer’s front.' : measured ? 'All the numbers that could be measured are in a good range. Check a few more swings to see if it holds up.' : 'Try another video with the whole swing in view.' }));
 
   const cards = list.map((m) => el('div', { className: 'measure' },
     el('div', { className: 'top' }, el('h3', { textContent: m.name }), el('span', { className: 'value', textContent: m.value })),
-    el('p', {}, el('span', { className: `verdict ${m.grade}`, textContent: m.verdict + '. ' }), m.text),
+    el('p', {}, el('span', { className: `verdict ${m.grade === 'club' ? 'club-needed' : m.grade}`, textContent: m.verdict + '. ' }), m.text),
     m.note ? el('p', { className: 'small', textContent: m.note }) : null,
     m.grade === 'angle' || m.grade === 'unsure' ? null : el('p', {}, el('button', { textContent: 'Show me', onclick: () => { jump(where[m.moment]); $('stage').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } }))));
 
@@ -298,16 +313,19 @@ function correct(m) {
   const moments = { ...swing.moments, [m]: indexAt(swing.frames, video.currentTime) };
   if (m === 'setup') moments.setupFound = true;
   try {
-    result = measure(swing.frames, moments);
+    refresh(moments);
   } catch (e) {
     const box = $('fixProblem');
     box.textContent = PROBLEMS[e.code] ?? PROBLEMS.other; box.hidden = false;
     return;
   }
-  swing.moments = moments;
-  const rate = video.playbackRate;
-  showResults();
-  video.playbackRate = rate;
   $('results').querySelector('details').open = true;
+}
+
+// Works the numbers out again without tracking the video again.
+function refresh(moments) {
+  result = measure(swing.frames, moments, $('club').value);
+  swing.moments = moments;
+  showResults();
   paint(video.currentTime);
 }

@@ -1,22 +1,23 @@
 // The words shown for each measurement.
-import { RANGES } from './swing.js';
+import { RANGES, CLUBS } from './swing.js';
 
-const VERDICT = { good: 'Good', close: 'Close', work: 'Needs work', unsure: 'Not sure', angle: 'Not measured' };
+const VERDICT = { good: 'Good', close: 'Close', work: 'Needs work', unsure: 'Not sure', angle: 'Not measured', club: 'Pick a club' };
+const THIS = { driver: 'a driver', wood: 'a fairway wood or hybrid', iron: 'an iron', wedge: 'a wedge' };
 const pct = (n) => `${Math.round(n)}%`;
 const ANGLE = 'This can only be measured from the front.';
 
 export function describe(r) {
-  const { tempo, head, sway, arm } = r;
+  const { tempo, stance, head, sway, arm } = r;
   const list = [];
 
   const t = {
     id: 'tempo', moment: 'top', name: 'Tempo', grade: tempo.grade, value: `${tempo.value.toFixed(1)} to 1`,
-    text: `Your backswing took ${tempo.value.toFixed(1)} times as long as your downswing. Aim for about 3, and ${RANGES.tempo.good[0]} to ${RANGES.tempo.good[1]} is fine.`,
+    text: `Your backswing took ${tempo.value.toFixed(1)} times as long as your downswing. Good players are usually around 3 or 4 with any club, and ${RANGES.tempo.good[0]} to ${RANGES.tempo.good[1]} is fine.`,
     title: tempo.quick ? 'Slow down your backswing' : 'Make your backswing less slow',
     fix: tempo.quick
       ? 'Count “one, two, three” from the start to the top, then “four” as you hit. Start with half-speed swings.'
       : 'A very slow backswing or a long pause at the top makes it hard to keep a rhythm. Swing back in one smooth move and go straight into the downswing.',
-    off: tempo.value < 3 ? (3 - tempo.value) / 0.5 : (tempo.value - 3) / 0.5,
+    off: 1 + (tempo.quick ? RANGES.tempo.good[0] - tempo.value : tempo.value - RANGES.tempo.good[1]) / 0.5,
   };
   if (tempo.grade === 'unsure') { t.value = '–'; t.text = 'The video starts after your swing does, so the backswing can’t be timed. Leave a second of stillness before you start.'; }
   else if (tempo.frames < 12) t.note = Number.isFinite(tempo.high)
@@ -25,15 +26,32 @@ export function describe(r) {
   else if (!r.faceOn) t.note = 'Tempo is less exact from this angle.';
   list.push(t);
 
+  const range = CLUBS[r.club]?.stance.good;
+  const wide = range && stance.value > range[1];
+  const st = {
+    id: 'stance', moment: 'setup', name: 'Stance width', grade: stance.grade, value: `${stance.value.toFixed(1)}×`,
+    text: stance.grade === 'angle' ? ANGLE : stance.grade === 'unsure' ? 'Your feet weren’t clear enough to measure.'
+      : `Your feet are ${stance.value.toFixed(1)} times as far apart as your shoulders. ${range
+        ? `For ${THIS[r.club]}, about ${range[0].toFixed(1)} to ${range[1].toFixed(1)} is fine.`
+        : 'The right width depends on the club, so choose it above.'}`,
+    title: wide ? 'Stand a little narrower' : 'Stand a little wider',
+    fix: wide
+      ? `For ${THIS[r.club]}, bring your feet closer together. Too wide makes it hard to turn your hips and move onto your front foot.`
+      : `For ${THIS[r.club]}, move your back foot a few inches away from the target. A wider base makes it easier to stay balanced.`,
+    off: range ? 1 + (wide ? stance.value - range[1] : range[0] - stance.value) / 0.15 : 0,
+  };
+  if (stance.grade === 'unsure') st.value = '–';
+  list.push(st);
+
   list.push({
     id: 'head', moment: 'head', name: 'Head movement', grade: head.grade, value: pct(head.value),
     text: head.grade === 'angle' ? ANGLE
-      : `At most, your head moved ${pct(head.value)} of your shoulder width ${head.towardTarget ? 'toward' : 'away from'} the target, ${head.inBackswing ? 'in the backswing' : 'in the downswing'}. Under ${RANGES.head.good}% is steady.`,
+      : `At most, your head moved ${pct(head.value)} of your shoulder width ${head.towardTarget ? 'toward' : 'away from'} the target, ${head.inBackswing ? 'in the backswing' : 'in the downswing'}. Under ${head.limit}% is ${head.limit > RANGES.head.good ? 'fine with a driver, where the head usually stays farther back' : 'steady'}.`,
     title: 'Keep your head steadier',
     fix: head.towardTarget
       ? 'Try to feel your head stay behind the ball until after you’ve hit it. Swing slowly and watch the spot where the ball was after it’s gone.'
       : 'Without a club, rest your forehead lightly against a wall and turn your shoulders back and through. Then copy that feeling with slow swings.',
-    off: head.value / RANGES.head.good,
+    off: head.value / head.limit,
   });
 
   list.push({

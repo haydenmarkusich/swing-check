@@ -22,7 +22,7 @@
 <main>
   <section id="pick">
     <h2>See what your swing is doing</h2>
-    <p>Choose a video of one swing, filmed from the front. You’ll get your tempo, head movement, sway and lead arm, plus one thing to work on.</p>
+    <p>Choose a video of one swing, filmed from the front. You’ll get your tempo, stance, head movement, sway and lead arm, plus one thing to work on.</p>
     <label class="button main" for="file">Choose or record a video</label>
     <input id="file" type="file" accept="video/*">
     <button id="example">See an example</button>
@@ -73,6 +73,11 @@
           <button id="next" aria-label="Forward one frame">›</button>
           <div id="speeds" class="speeds" role="group" aria-label="Playback speed" hidden></div>
         </div>
+      </div>
+
+      <div class="club">
+        <label for="club">Club</label>
+        <select id="club"></select>
       </div>
 
       <section id="trim">
