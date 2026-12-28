@@ -1,6 +1,8 @@
 // Draws made-up swings with known tempo, head movement, sway and arm bend, then checks
 // that the analysis reads the same numbers back.
 import { findMoments, measure, fillGaps, blend, splitAtCuts, turningPoints, finishedSwing, framing, SwingError } from '../js/swing.js';
+import { describe, VIEWS } from '../js/advice.js';
+import { trend } from '../js/history.js';
 
 const out = document.getElementById('out');
 let failed = 0;
@@ -115,7 +117,7 @@ test('left-handed swings work the same', () => {
 test('a slowly moving camera is not mistaken for head movement', () => near(read({ pan: 0.03 }).r.head.value, 0, 6, 'head'));
 test('a side-on view is noticed and not graded', () => {
   const { r } = read({ sideOn: true });
-  same(r.faceOn, false, 'faceOn'); same(r.head.grade, 'angle', 'head');
+  same(r.view, 'side', 'view'); same(r.head.grade, 'angle', 'head');
 });
 test('of a slow practice swing and a full swing, the full one is used', () => {
   for (const fps of [30, 60]) for (let n = 0; n < 15; n++) { // many noise patterns, so it can't pass by luck
@@ -147,7 +149,7 @@ test('one wrist jumping away for a few frames does not matter', () => {
 test('a view from behind is noticed and not graded', () => {
   const f = swing({}); for (const { p } of f) for (const j of [7, 11, 13, 15, 23, 27]) [p[j], p[j + 1]] = [p[j + 1], p[j]];
   const r = measure(f, findMoments(f));
-  same(r.behind, true, 'behind'); same(r.sway.grade, 'angle', 'sway');
+  same(r.view, 'behind', 'view'); same(r.sway.grade, 'angle', 'sway');
 });
 test('standing still is not a swing', () => {
   try { findMoments(swing({}).slice(0, 50)); } catch (e) { return same(e instanceof SwingError && e.code, 'no-swing', 'code'); }
@@ -182,7 +184,62 @@ test('live: framing advice', () => {
   same(framing(move((q) => ({ y: q.y + 0.05 })), 1), 'feet', 'feet cut off');
   same(framing(move((q) => ({ x: q.x + 0.4 })), 1), 'side', 'off to the side');
   same(framing(move((q) => ({ x: 0.5 + (q.x - 0.5) * 0.3, y: 0.5 + (q.y - 0.5) * 0.3 })), 1), 'far', 'too far');
-  same(framing(swing({ sideOn: true })[0].p, 1), 'turn', 'side-on');
+  same(framing(swing({ sideOn: true })[0].p, 1), 'ready-side', 'side-on');
+  const angled = p.map((q) => ({ ...q })); angled[11].x = 0.545; angled[12].x = 0.455;
+  same(framing(angled, 1), 'turn', 'halfway round');
+  same(framing(swing({}).find((f) => f.t > 1.75).p, 1), null, 'arms up');
+});
+
+// Side view, ball to the right unless faces is -1. tilt and knee are degrees at setup. lose is how
+// many degrees of tilt go by impact, and push is how far the hips move to the ball (share of torso).
+function sideSwing({ tilt = 32, knee = 155, lose = 0, push = 0, faces = 1, fps = 60, noise = 0.0015, pan = 0 } = {}) {
+  const T = 0.24, frames = [], rad = Math.PI / 180;
+  for (let i = 0; i < 3.4 * fps; i++) {
+    const t = i / fps, s = t - 1, b = ease(s / 0.8), f = ease((s - 1.07) / 0.45);
+    const d = s <= 0.8 ? 0 : Math.min(1, (s - 0.8) / 0.27) ** 1.6;
+    const up = s <= 0.8 ? b : s <= 1.07 ? 1 - d : f, early = s <= 0.8 ? 0 : Math.min(1, ease((s - 0.8) / 0.17));
+    const lean = (tilt - lose * early) * rad, foot = { x: 0.5, y: 0.95 };
+    const half = ((180 - knee) / 2) * rad, kn = { x: foot.x + Math.sin(half) * 0.2, y: foot.y - Math.cos(half) * 0.2 };
+    const hip = { x: kn.x - Math.sin(half) * 0.2 + push * T * early, y: kn.y - Math.cos(half) * 0.2 };
+    const sh = { x: hip.x + Math.sin(lean) * T, y: hip.y - Math.cos(lean) * T };
+    const hand = { x: sh.x + 0.03 - up * 0.13, y: sh.y + 0.24 - up * 0.38 };
+    const p = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, v: 1 }));
+    for (const [j, q] of [[7, { x: sh.x + 0.05, y: sh.y - 0.08 }], [11, sh], [13, { x: (sh.x + hand.x) / 2, y: (sh.y + hand.y) / 2 }], [15, hand], [23, hip], [25, kn], [27, foot]]) {
+      for (const k of [0, 1]) p[j + k] = { x: q.x + (k ? -0.008 : 0.008), y: q.y, v: 1 };
+    }
+    for (const q of p) { q.x += rand() * noise + pan * t; q.y += rand() * noise; if (faces < 0) q.x = 1 - q.x; }
+    frames.push({ t, p });
+  }
+  return frames;
+}
+const readSide = (o) => { const f = sideSwing(o); return measure(f, findMoments(f)); };
+test('side view: tilt, knees, posture and hips are measured', () => {
+  for (const faces of [1, -1]) {
+    const r = readSide({ faces });
+    same(r.view, 'side', 'view'); near(r.bend.value, 32, 1.5, 'tilt'); near(r.knees.value, 155, 4, 'knees');
+    near(r.posture.value, 0, 2, 'posture'); near(r.hips.value, 0, 3, 'hips'); same(r.leadIsLeft, faces > 0, 'lead side');
+    for (const k of ['bend', 'knees', 'posture', 'hips']) same(r[k].grade, 'good', k);
+    const bad = readSide({ faces, lose: 15, push: 0.3 });
+    near(bad.posture.value, 15, 3, 'tilt lost'); near(bad.hips.value, 30, 5, 'hips forward');
+    same(bad.posture.grade, 'work', 'posture'); same(bad.hips.grade, 'work', 'hips');
+  }
+  same(readSide({ tilt: 10 }).bend.grade, 'work', 'too upright'); same(readSide({ knee: 179 }).knees.grade, 'work', 'straight legs');
+  near(readSide({ pan: 0.03 }).hips.value, 0, 5, 'moving camera');
+});
+test('side view: the right advice is shown, and hips moving back is not a fault', () => {
+  same(readSide({ push: -0.3 }).hips.value, 0, 'hips back');
+  const d = describe(readSide({ lose: 15 }));
+  same(d.list.map((m) => m.id).join(), VIEWS.side.metrics.join(), 'rows'); same(d.focus.id, 'posture', 'focus');
+  same(describe(read({}).r).list.map((m) => m.id).join(), VIEWS.front.metrics.join(), 'front rows');
+});
+test('trends need 6 swings, ignore small changes and know which way is good', () => {
+  same(trend('head', [30, 30, 30, 30, 30], [0, 20]), null, 'too few');
+  same(trend('head', [40, 40, 40, 40, 40, 25, 25, 25, 25, 25], [0, 20]).word, 'better', 'less head movement');
+  same(trend('head', [25, 25, 25, 25, 25, 40, 40, 40, 40, 40], [0, 20]).word, 'worse', 'more');
+  same(trend('head', [30, 30, 30, 30, 30, 28, 28, 28, 28, 28], [0, 20]).word, 'steady', 'tiny change');
+  same(trend('tempo', [3, 3, 3, 3, 3, 4, 4, 4, 4, 4], [2.5, 4.5]).word, 'good', 'both fine');
+  same(trend('tempo', [2, 2, 2, 2, 2, 3, 3, 3, 3, 3], [2.5, 4.5]).word, 'reached', 'low to good');
+  same(trend('tempo', [1, 2, 2, 2, 3, 3, 3], [2.5, 4.5]).before, 2, 'equal halves');
 });
 
 document.title = failed ? `${failed} failed` : 'all passed';

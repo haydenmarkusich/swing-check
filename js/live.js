@@ -34,7 +34,7 @@ const nextFrame = (video) => new Promise((resolve) => {
 });
 
 // facing: 'environment' (back camera) or 'user' (front camera).
-// onStatus gets 'loading', 'ready', 'swing' or one of the framing() answers.
+// onStatus gets 'loading', 'swing' or one of the framing() answers.
 // Aborting `cancel` throws. Aborting `stop` ends the recording and returns what there is.
 // Returns { blob, last }: the clip, and how many seconds at its end hold the swing. It counts from
 // the end because a busy phone can start recording late, but always stops when it's told to.
@@ -80,9 +80,10 @@ export async function recordSwing({ video, canvas, facing, onStatus, cancel, sto
 
       // Only change the message once the new answer has held for a moment. While the arms are
       // moving the answer can flicker, and a flicker shouldn't be read out or beeped.
-      const answer = framing(p, small.width / small.height);
+      const ready = status.startsWith('ready') ? status : 'ready';
+      const answer = framing(p, small.width / small.height) ?? ready;
       if (answer !== next) { next = answer; since = now; }
-      if (next !== status && now - since > (next === 'ready' ? 0.5 : 1)) { status = next; onStatus(status); }
+      if (next !== status && now - since > (next.startsWith('ready') ? 0.5 : 1)) { status = next; onStatus(status); }
 
       if (now - checked > 0.15 && frames.length > 20) {
         checked = now;

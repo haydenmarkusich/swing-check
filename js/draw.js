@@ -22,6 +22,18 @@ export function skeleton(ctx, p, h, leadIsLeft) {
 
 const headOf = (p) => ({ x: (p[POINT.leftEar].x + p[POINT.rightEar].x) / 2, y: (p[POINT.leftEar].y + p[POINT.rightEar].y) / 2 });
 
+// Side view: dashed lines showing the body's tilt at setup, and how far forward the hips were.
+export function setupLines(ctx, start, h) {
+  const mid = (a, b) => ({ x: (start[a].x + start[b].x) / 2 * h, y: (start[a].y + start[b].y) / 2 * h });
+  const hip = mid(POINT.leftHip, POINT.rightHip), top = mid(POINT.leftShoulder, POINT.rightShoulder), feet = mid(POINT.leftAnkle, POINT.rightAnkle);
+  ctx.lineWidth = h * 0.0035; ctx.strokeStyle = '#ffe08a'; ctx.setLineDash([h * 0.012, h * 0.01]);
+  ctx.beginPath();
+  ctx.moveTo(hip.x, hip.y); ctx.lineTo(hip.x + (top.x - hip.x) * 1.35, hip.y + (top.y - hip.y) * 1.35);
+  ctx.moveTo(hip.x, hip.y); ctx.lineTo(hip.x, feet.y);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
 // A dashed ring where the head started and a solid ring where it is now.
 export function headRings(ctx, start, now, shoulders, h) {
   ctx.lineWidth = h * 0.0035; ctx.strokeStyle = '#ffffff';

@@ -1,8 +1,10 @@
 import { trackSwing, loadTracker } from './pose.js';
 import { MOMENTS, CLUBS, measure, indexAt, blend } from './swing.js';
 import { recordSwing } from './live.js';
-import { skeleton, headRings } from './draw.js';
-import { describe, PROBLEMS, LIVE } from './advice.js';
+import { skeleton, headRings, setupLines } from './draw.js';
+import { describe, PROBLEMS, LIVE, METRICS } from './advice.js';
+import { keep, usual } from './history.js';
+import { drawProgress } from './progress.js';
 
 const $ = (id) => document.getElementById(id);
 const video = $('video'), draw = $('draw'), seek = $('seek');
@@ -11,6 +13,7 @@ const MAX_CLIP = 60; // seconds that can be checked at once
 
 let url = null, file = null, clip = null, swing = null, result = null, job = null;
 let source = 'upload'; // 'upload', 'example' or 'live'
+let entry = null;      // this swing's id in the progress history
 let planned = 0;       // for a live recording: how many seconds at the end hold the swing
 
 function el(tag, props = {}, ...kids) {
@@ -39,21 +42,43 @@ $('club').addEventListener('change', () => {
 $('file').addEventListener('change', () => { const f = $('file').files[0]; $('file').value = ''; if (f) open(f); });
 $('again').addEventListener('click', () => { reset(); scrollTo(0, 0); });
 
-// The example goes through exactly the same steps as anyone's own video.
-$('example').addEventListener('click', async () => {
-  const button = $('example'), text = $('exampleText');
-  button.disabled = true; text.textContent = 'Loading the example…';
-  try {
-    const reply = await fetch('example/swing.mp4');
-    if (!reply.ok) throw new Error('missing');
-    const blob = await reply.blob();
-    if ($('pick').hidden || !$('record').hidden) return; // they started something else while this was loading
-    open(blob, 'example');
-  } catch {
-    text.textContent = 'The example didn’t load. Try again';
-    return;
-  } finally { button.disabled = false; if (!text.textContent.includes('Try')) text.textContent = 'See an example'; }
+/* ---------- the progress screen ---------- */
+
+$('toProgress').addEventListener('click', () => {
+  if ($('progress').hidden) {
+    video.pause();
+    $('pick').hidden = $('work').hidden = true;
+    $('progress').hidden = false;
+    drawProgress($('progress'), { start: () => { reset(); scrollTo(0, 0); } });
+  } else {
+    $('progress').hidden = true;
+    $('work').hidden = !url; $('pick').hidden = !!url;
+    if (url) layout();
+  }
+  $('again').hidden = !url && $('progress').hidden;
+  progressButton();
+  scrollTo(0, 0);
 });
+function progressButton() { $('toProgress').textContent = $('progress').hidden ? 'Progress' : 'Back'; }
+
+// The examples go through exactly the same steps as anyone's own video.
+function example(id, path) {
+  const button = $(id), text = button.querySelector('.say'), name = text.textContent;
+  button.addEventListener('click', async () => {
+    button.disabled = true; text.textContent = 'Loading…';
+    try {
+      const reply = await fetch(path);
+      if (!reply.ok) throw new Error('missing');
+      const blob = await reply.blob();
+      text.textContent = name;
+      if ($('pick').hidden || !$('record').hidden) return; // they started something else while this was loading
+      open(blob, 'example');
+    } catch { text.textContent = 'Try again'; } finally { button.disabled = false; }
+  });
+}
+example('example', 'example/swing.mp4');
+example('exampleFront', 'example/swing.mp4');
+example('exampleSide', 'example/swing-side.mp4');
 
 function reset() {
   job?.abort();
@@ -62,8 +87,10 @@ function reset() {
   url = file = clip = swing = result = null;
   planned = 0;
   source = 'upload';
-  $('work').hidden = $('again').hidden = true;
+  entry = null;
+  $('work').hidden = $('again').hidden = $('progress').hidden = true;
   $('pick').hidden = false;
+  progressButton();
   $('clubHome').append($('clubBox'));
   $('club').value = savedClub();
   startProblem(null);
@@ -82,6 +109,7 @@ function open(blob, from = 'upload', last = 0) {
   $('check').disabled = true;
   problem(null);
   $('trimText').textContent = '';
+  idle();
   if (from !== 'upload') busy('Getting ready…'); // these are checked straight away
   video.playbackRate = 1;
   video.src = url;
@@ -174,9 +202,10 @@ async function goLive() {
 function liveStatus(status) {
   const [title, help] = LIVE[status];
   $('liveTitle').textContent = title; $('liveHelp').textContent = help;
-  $('liveStatus').className = status === 'ready' || status === 'swing' ? 'ready' : '';
+  const ready = status.startsWith('ready'), was = $('liveStatus').className === 'ready';
+  $('liveStatus').className = ready || status === 'swing' ? 'ready' : '';
   $('liveStop').disabled = status === 'loading';
-  if (status === 'ready') beep(880);
+  if (ready && !was) beep(880);
   if (status === 'swing') beep(660, 990);
 }
 $('live').addEventListener('click', goLive);
@@ -215,8 +244,9 @@ function busy(text) {
   $('bar').removeAttribute('value');
   $('busyText').textContent = text;
   $('scan').width = $('scan').height = 0;
+  $('toProgress').disabled = true;
 }
-function idle() { $('busy').hidden = true; $('side').inert = $('player').inert = false; }
+function idle() { $('busy').hidden = true; $('side').inert = $('player').inert = $('toProgress').disabled = false; }
 
 $('check').addEventListener('click', check);
 $('cancel').addEventListener('click', () => { if (job) job.abort(); else reset(); });
@@ -247,6 +277,9 @@ async function check() {
     });
     mine.signal.throwIfAborted();
     found.slowdown = fromCamera ? 1 : undefined;
+    // The same part of the same file is the same swing, so checking it again doesn't add it twice.
+    entry = source === 'example' ? null : source === 'live' ? `live|${Date.now()}`
+      : `${file.name}|${file.size}|${file.lastModified}|${found.frames[found.moments.impact].t.toFixed(0)}`;
     const measured = measure(found.frames, found.moments, $('club').value, found.slowdown);
     swing = found; result = measured;
     showResults();
@@ -331,7 +364,8 @@ function paint(t) {
     const gap = frames[j].t - frames[i].t;
     const p = i === j || !gap ? frames[i].p : blend(frames[i].p, frames[j].p, Math.min(1, Math.max(0, (t - frames[i].t) / gap)));
     skeleton(ctx, p, h, result.leadIsLeft);
-    if (result.faceOn) headRings(ctx, frames[moments.setup].p, p, result.shoulders, h);
+    if (result.view === 'front') headRings(ctx, frames[moments.setup].p, p, result.shoulders, h);
+    if (result.view === 'side') setupLines(ctx, frames[moments.setup].p, h);
   }
   const at = indexAt(frames, t);
   for (const b of $('moments').children) b.setAttribute('aria-pressed', String(Math.abs(moments[b.dataset.moment] - at) <= 1));
@@ -354,6 +388,7 @@ function scaleBar({ min, max, value, good, close }) {
 }
 
 function showResults() {
+  const kept = entry && keep(entry, result);
   const { list, focus } = describe(result, source === 'live');
   const oldSpeed = $('speeds').hidden ? 0 : $('speeds').querySelector('[aria-pressed="true"]')?.dataset.k;
   const opened = new Set([...$('results').querySelectorAll('details[open]')].map((d) => d.dataset.id));
@@ -389,7 +424,7 @@ function showResults() {
     el('h2', { textContent: 'This is an example' }),
     el('ol', {},
       el('li', { textContent: 'The colored lines are the body points found in every frame.' }),
-      el('li', { textContent: 'The dashed ring is where the head started and the solid ring is where it is now. The gap is head movement.' }),
+      el('li', { textContent: result.view === 'side' ? 'The dashed yellow lines are the body’s tilt and hip position at setup. Staying close to them means keeping your posture.' : 'The dashed ring is where the head started and the solid ring is where it is now. The gap is head movement.' }),
       el('li', { textContent: 'Setup, Top, Impact and Finish were found from how the hands move. Tap one to jump to it.' }),
       el('li', { textContent: 'Each result has a bar. The mark is this swing and the green part is the good range. Tap a result to read more.' })),
     el('button', { className: 'main', textContent: 'Check your own swing', onclick: () => $('again').click() }));
@@ -397,10 +432,14 @@ function showResults() {
   const measured = list.some((m) => !['angle', 'unsure', 'club'].includes(m.grade));
   const top = el('div', { className: 'focus' },
     focus ? el('p', { className: 'small', textContent: 'Work on this first' }) : null,
-    el('h2', { textContent: focus ? focus.title : !result.faceOn ? 'Film from the front for a full check' : measured ? 'Nothing big stands out' : 'Not enough to go on' }),
-    el('p', { textContent: focus ? focus.fix : !result.faceOn ? 'Stance, head movement, sway and lead arm need a view of the golfer’s front.' : measured ? 'No single number needs fixing first. Check a few more swings to see if that holds up.' : 'Try another video with the whole swing in view.' }));
+    el('h2', { textContent: focus ? focus.title : result.view !== 'front' && result.view !== 'side' ? 'Film from the front or side for a full check' : measured ? 'Nothing big stands out' : 'Not enough to go on' }),
+    el('p', { textContent: focus ? focus.fix : result.view !== 'front' && result.view !== 'side' ? 'From the front, the golfer’s chest faces the camera. From the side, the camera is behind the hands, looking toward the target.' : measured ? 'No single number needs fixing first. Check a few more swings to see if that holds up.' : 'Try another video with the whole swing in view.' }));
 
-  const where = { top: swing.moments.top, setup: swing.moments.setup, head: result.head.at, sway: result.sway.at, arm: result.arm.at };
+  const where = { top: swing.moments.top, setup: swing.moments.setup, head: result.head.at, sway: result.sway.at, arm: result.arm.at, impact: swing.moments.impact };
+  const average = (m) => { // how this compares with the golfer's own recent swings
+    const past = entry && m.value !== '–' && usual(entry, result, m.id);
+    return past ? el('p', { textContent: `Your average over the last ${past.count} is ${METRICS[m.id].format(past.value)}.` }) : null;
+  };
   const rows = el('div', { className: 'metrics' }, ...list.map((m) => fold(m.id, 'metric',
     el('summary', {},
       el('h3', { textContent: m.name }),
@@ -410,6 +449,7 @@ function showResults() {
     el('div', { className: 'more' },
       el('p', { textContent: m.text }),
       m.note ? el('p', { className: 'small', textContent: m.note }) : null,
+      average(m),
       m.value === '–' ? null : el('button', { textContent: 'Show in video', onclick: () => { jump(where[m.moment]); $('viewer').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } })))));
 
   const key = el('p', { className: 'small key' }, el('span', { className: 'good-key', textContent: 'Good range' }), el('span', { className: 'lead-key', textContent: 'Lead arm and leg' }), el('span', { className: 'trail-key', textContent: 'Trail arm and leg' }));
@@ -431,8 +471,8 @@ function showResults() {
 
   $('results').replaceChildren(...[
     fromCamera, guide,
-    !result.faceOn && el('p', { className: 'notice', textContent: 'This doesn’t look filmed from the front, so tempo is the only thing that can be measured. For the rest, stand facing the golfer’s chest.' }),
-    top, rows, key, fixer, about].filter(Boolean));
+    result.view !== 'front' && result.view !== 'side' && el('p', { className: 'notice', textContent: result.view === 'behind' ? 'This looks filmed from behind the golfer’s back, so tempo is the only thing that can be measured.' : 'This looks filmed from halfway between the front and the side, so tempo is the only thing that can be measured.' }),
+    top, rows, key, kept && el('p', { className: 'small', textContent: 'Added to your progress.' }), fixer, about].filter(Boolean));
 }
 
 async function saveVideo() {

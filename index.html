@@ -27,14 +27,17 @@
 
 <header>
   <h1><img src="icon.svg" alt="" width="28" height="28">Swing Check</h1>
-  <button id="again" hidden>New swing</button>
+  <nav>
+    <button id="toProgress">Progress</button>
+    <button id="again" hidden>New swing</button>
+  </nav>
 </header>
 
 <main>
   <div id="pick">
     <section class="start">
       <h2>Check your golf swing on video</h2>
-      <p class="lead">Get your tempo, stance, head movement, sway and lead arm, plus one thing to work on.</p>
+      <p class="lead">Film from the front or the side. See your numbers, get one thing to work on, and track your progress.</p>
       <div id="clubHome">
         <div class="club" id="clubBox">
           <label for="club">Club</label>
@@ -52,7 +55,7 @@
 
     <button id="example" class="demo">
       <img src="example/result.jpg" width="900" height="1125" alt="A golfer at impact with lines drawn over their arms, legs and body, and rings showing how far their head has moved.">
-      <span class="demo-label"><svg><use href="#i-play"/></svg><span id="exampleText">See an example</span></span>
+      <span class="demo-label"><svg><use href="#i-play"/></svg><span class="say">See an example</span></span>
     </button>
 
     <section class="film">
@@ -61,16 +64,19 @@
         <div class="angles">
           <figure>
             <img src="example/front.jpg" width="600" height="800" alt="A golfer over the ball, seen from the front. Their chest faces the camera and their whole body is in view.">
-            <figcaption><b class="good">From the front</b>Chest facing the camera, whole body in view.</figcaption>
+            <figcaption><b>From the front</b>Chest facing the camera. Measures stance, head movement, sway and lead arm.</figcaption>
+            <button id="exampleFront"><svg><use href="#i-play"/></svg><span class="say">Front example</span></button>
           </figure>
           <figure>
-            <img src="example/side.jpg" width="600" height="800" alt="The same golfer seen from the side, in line with where the ball will go.">
-            <figcaption><b class="work">Not from the side</b>Only tempo can be measured from here.</figcaption>
+            <img src="example/side.jpg" width="600" height="800" alt="The same golfer seen from the side. The camera is behind them, looking toward where the ball will go.">
+            <figcaption><b>From the side</b>Behind the hands, looking toward the target. Measures posture, knees and hips.</figcaption>
+            <button id="exampleSide"><svg><use href="#i-play"/></svg><span class="say">Side example</span></button>
           </figure>
         </div>
         <ul class="tips">
+          <li><b>Pick one view</b>Both views give you tempo. Anything halfway between them can’t be measured well.</li>
           <li><b>Keep it still</b>Lean the phone on a bag or use a stand, at hand height and about 10 feet away.</li>
-          <li><b>Stay clear</b>Place it facing the golfer, well out of reach of the club and the ball.</li>
+          <li><b>Stay clear</b>Keep people and the phone out of reach of the club, and never on the side the ball is going.</li>
           <li><b>Pause first</b>Stand still over the ball for a second before you swing.</li>
           <li><b>Uploading? Use slow motion</b>It gives a better tempo reading. Keep the whole swing inside the slowed-down part.</li>
         </ul>
@@ -121,6 +127,8 @@
       <section id="results" hidden></section>
     </div>
   </div>
+
+  <section id="progress" hidden></section>
 </main>
 
 <section id="record" aria-label="Live recording" hidden>

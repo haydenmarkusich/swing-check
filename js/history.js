@@ -1,0 +1,81 @@
+// Keeps the numbers from past swings in this browser. No video is stored.
+import { CLUBS } from './swing.js';
+import { METRICS, VIEWS } from './advice.js';
+
+const KEY = 'swings', MOST = 1000;
+
+// Only keeps what a real entry can contain, so a damaged or edited backup can't break anything.
+function clean(e) {
+  if (!e || typeof e.id !== 'string' || !Object.hasOwn(VIEWS, e.view) || !e.values || typeof e.values !== 'object') return null;
+  const at = new Date(e.at);
+  if (Number.isNaN(at.getTime())) return null;
+  const values = {};
+  for (const k of VIEWS[e.view].metrics) if (Number.isFinite(e.values[k])) values[k] = Math.round(e.values[k] * 100) / 100;
+  if (!Object.keys(values).length) return null;
+  return { id: e.id.slice(0, 200), at: at.toISOString(), club: Object.hasOwn(CLUBS, e.club) ? e.club : '', view: e.view, values };
+}
+
+const tidy = (list) => {
+  const byId = new Map();
+  for (const e of list.map(clean)) if (e) byId.set(e.id, e);
+  return [...byId.values()].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)).slice(-MOST);
+};
+
+export function all() { // oldest first
+  try { const list = JSON.parse(localStorage.getItem(KEY) ?? '[]'); return Array.isArray(list) ? tidy(list) : []; } catch { return []; }
+}
+function write(list) {
+  try { localStorage.setItem(KEY, JSON.stringify(tidy(list))); return true; } catch { return false; }
+}
+
+// Adds a swing, or updates it if it's already there (after changing the club, for example).
+// Returns whether it was kept.
+export function keep(id, result) {
+  const values = {};
+  for (const k of VIEWS[result.view]?.metrics ?? []) {
+    const m = result[k];
+    if (m && Number.isFinite(m.value) && !['angle', 'unsure'].includes(m.grade)) values[k] = m.value;
+  }
+  const list = all(), old = list.find((e) => e.id === id);
+  const entry = clean({ id, at: old?.at ?? new Date().toISOString(), club: result.club ?? '', view: result.view, values });
+  if (!entry) return false;
+  return write([...list.filter((e) => e.id !== id), entry]);
+}
+export const remove = (id) => write(all().filter((e) => e.id !== id));
+export const removeAll = () => write([]);
+
+export const backup = () => JSON.stringify({ app: 'swing-check', version: 1, swings: all() }, null, 1);
+// Adds the swings from a backup to the ones already here. Returns how many are new, or -1 if it isn't a backup.
+export function restore(text) {
+  let data;
+  try { data = JSON.parse(text); } catch { return -1; }
+  if (data?.app !== 'swing-check' || !Array.isArray(data.swings)) return -1;
+  const before = all();
+  return write([...data.swings, ...before]) ? all().length - before.length : -1;
+}
+
+const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
+
+// The average of the last few earlier swings with the same club and view, or null if there are under 3.
+export function usual(id, result, key) {
+  const past = all().filter((e) => e.id !== id && e.view === result.view && e.club === (result.club ?? '') && key in e.values).slice(-5);
+  return past.length >= 3 ? { value: mean(past.map((e) => e.values[key])), count: past.length } : null;
+}
+
+// Compares the latest values with the same number before them: 3 and 3 at first, up to 5 and 5.
+// good is [low, high] or null.
+export function trend(key, values, good) {
+  if (values.length < 6) return null;
+  const count = Math.min(5, Math.floor(values.length / 2));
+  const now = mean(values.slice(-count)), before = mean(values.slice(-2 * count, -count));
+  const change = now - before, real = Math.abs(change) > METRICS[key].noise;
+  let word = 'steady';
+  if (good) {
+    const miss = (v) => Math.max(0, good[0] - v, v - good[1]);
+    const gain = miss(before) - miss(now);
+    if (miss(now) === 0 && miss(before) === 0) word = 'good';
+    else if (real && gain > 0) word = miss(now) === 0 ? 'reached' : 'better';
+    else if (real && gain < 0) word = 'worse';
+  }
+  return { now, before, word, count };
+}

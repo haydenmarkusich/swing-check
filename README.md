@@ -1,6 +1,6 @@
 # Swing Check
 
-Checks a golf swing from a video. It tracks the body, finds setup, top, impact and finish, and measures five things. You choose the club, which sets the range for stance width and gives the head a little more room with a driver:
+Checks a golf swing from a video. It tracks the body, finds setup, top, impact and finish, and measures tempo plus four more things from the front, or four from the side. You choose the club, which sets the range for stance width and gives the head a little more room with a driver:
 
 | | What it measures | Good |
 |---|---|---|
@@ -9,6 +9,10 @@ Checks a golf swing from a video. It tracks the body, finds setup, top, impact a
 | Head movement | Furthest the head drifts sideways before impact | under 20% of shoulder width |
 | Sway | How far the hips slide away from the target in the backswing | under 15% of shoulder width |
 | Lead arm | Elbow angle when the arm is level with the ground | 145° or more |
+| Body tilt (side) | How far the upper body tilts forward at setup | 24° to 45° |
+| Knee bend (side) | Knee angle at setup, 180° is straight | 140° to 168° |
+| Posture lost (side) | Tilt lost between setup and impact | up to 6° |
+| Hips toward the ball (side) | How far the hips move at the ball by impact, compared with upper body length | up to 12% |
 
 The ranges are starting points based on common coaching advice. They are all in `RANGES` and `CLUBS` at the top of `js/swing.js`.
 
@@ -24,7 +28,11 @@ Double-click `start.command`, or run `python3 -m http.server` here and open the 
 
 ## Filming
 
-Film facing the golfer's chest, phone still, whole body in view, in slow motion if possible. Tempo also works from the side, less exactly. The rest need the front view.
+From the front, face the golfer's chest. From the side, stand behind the hands and look toward the target. The app works out which view it is. Keep the phone still and the whole body in view, and use slow motion if possible.
+
+## Progress
+
+Every swing you check is added to Progress, with a chart for each measurement. Only the numbers are kept, in the browser's local storage. "Save a backup" writes them to a file, and "Load a backup" adds them on another device.
 
 ## Privacy
 
@@ -37,6 +45,8 @@ Everything runs in the browser and no video is uploaded. The MediaPipe library s
 - `js/live.js`: records from the camera and notices when a swing has finished
 - `js/draw.js`: draws the body lines and head rings
 - `js/advice.js`: the words and drills for each result
+- `js/history.js`: saves past results in the browser and works out trends
+- `js/progress.js`: the progress charts and table
 - `js/app.js`: the screens
 - `example/`: the example swing and angle photos, by Hut2026 on [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Suvichaya_Vinijchaitham_Golf_Swing_Slow_Mo_2026.webm), public domain (CC0)
 - `tests/`: open `/tests/` in the browser to run them
@@ -51,4 +61,4 @@ Everything runs in the browser and no video is uploaded. The MediaPipe library s
 
 ## Next
 
-Side-on (down-the-line) measurements and progress over time.
+Club and swing path from the side, which needs a model trained to see the club.

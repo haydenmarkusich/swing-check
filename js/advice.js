@@ -1,6 +1,24 @@
 // The words shown for each measurement.
 import { RANGES, CLUBS } from './swing.js';
 
+// Every measurement: its name, how it's written, its good range, and how much it can wander
+// from swing to swing without meaning anything (used when comparing swings over time).
+export const METRICS = {
+  tempo: { name: 'Tempo', format: (v) => `${v.toFixed(1)} to 1`, good: () => RANGES.tempo.good, noise: 0.4 },
+  stance: { name: 'Stance width', format: (v) => `${v.toFixed(1)}×`, good: (club) => CLUBS[club]?.stance.good ?? null, noise: 0.1 },
+  head: { name: 'Head movement', format: (v) => `${Math.round(v)}%`, good: (club) => [0, RANGES.head.good + (CLUBS[club]?.headBack ?? 0)], noise: 4 },
+  sway: { name: 'Sway', format: (v) => `${Math.round(v)}%`, good: () => [0, RANGES.sway.good], noise: 4 },
+  arm: { name: 'Lead arm', format: (v) => `${Math.round(v)}°`, good: () => [RANGES.arm.good, 180], noise: 6 },
+  bend: { name: 'Body tilt at setup', format: (v) => `${Math.round(v)}°`, good: () => RANGES.bend.good, noise: 3 },
+  knees: { name: 'Knee bend at setup', format: (v) => `${Math.round(v)}°`, good: () => RANGES.knees.good, noise: 5 },
+  posture: { name: 'Posture lost', format: (v) => `${Math.round(v)}°`, good: () => [0, RANGES.posture.good], noise: 3 },
+  hips: { name: 'Hips toward the ball', format: (v) => `${Math.round(v)}%`, good: () => [0, RANGES.hips.good], noise: 5 },
+};
+export const VIEWS = {
+  front: { name: 'Front view', metrics: ['tempo', 'stance', 'head', 'sway', 'arm'] },
+  side: { name: 'Side view', metrics: ['tempo', 'bend', 'knees', 'posture', 'hips'] },
+};
+
 const VERDICT = { good: 'Good', close: 'Close', work: 'Needs work', unsure: 'Not sure', angle: 'Not measured', club: 'Pick a club' };
 const THIS = { driver: 'a driver', wood: 'a fairway wood or hybrid', iron: 'an iron', wedge: 'a wedge' };
 const pct = (n) => `${Math.round(n)}%`;
@@ -29,7 +47,7 @@ export function describe(r, recorded = false) {
     ? `Rough reading: the downswing is only ${tempo.frames} frames long, so the real number could be anywhere from ${tempo.low.toFixed(1)} to ${tempo.high.toFixed(1)}. An uploaded slow-motion video is more exact.`
     : 'Rough reading: the downswing is too few frames to time well. An uploaded slow-motion video is more exact.';
   else if (recorded) t.note = 'Rough reading: live video has few frames of the downswing. An uploaded slow-motion video is more exact.';
-  else if (!r.faceOn) t.note = 'Tempo is less exact from this angle.';
+  else if (r.view !== 'front') t.note = 'Tempo is less exact from this angle.';
   list.push(t);
 
   const range = CLUBS[r.club]?.stance.good;
@@ -84,6 +102,10 @@ export function describe(r, recorded = false) {
   if (arm.grade === 'unsure') { a.value = '–'; a.text = 'Your lead arm wasn’t clear enough in the backswing to measure.'; }
   if (arm.grade === 'angle') a.value = '–';
   list.push(a);
+  if (r.view === 'side') {
+    list.length = 1; // only tempo is shared with the front view
+    list.push(...describeSide(r, bar, upTo));
+  }
   for (const m of list) {
     m.verdict = VERDICT[m.grade];
     if (m.grade === 'angle') m.value = '–';
@@ -96,10 +118,50 @@ export function describe(r, recorded = false) {
   return { list, focus };
 }
 
+function describeSide({ bend, knees, posture, hips }, bar, upTo) {
+  const outside = (v, [lo, hi]) => (v < lo ? lo - v : Math.max(0, v - hi));
+  const low = bend.value < RANGES.bend.good[0], straight = knees.value > RANGES.knees.good[1];
+  const make = (id, moment, m, rest) => ({ id, moment, name: METRICS[id].name, grade: m.grade, value: METRICS[id].format(m.value), ...rest });
+  return [
+    make('bend', 'setup', bend, {
+      scale: bar(5, 65, bend.value, RANGES.bend),
+      text: `Your upper body tilts forward ${Math.round(bend.value)}° over the ball. About ${RANGES.bend.good[0]}° to ${RANGES.bend.good[1]}° is fine.`,
+      title: low ? 'Tilt forward more at setup' : 'Stand a little taller at setup',
+      fix: low ? 'Hold a club across the front of your hips and push your hips back until your arms hang freely. Tilt from the hips, not the waist.'
+        : 'Bring your chest up until your arms hang straight down from your shoulders and your weight is over the middle of your feet.',
+      off: 1 + outside(bend.value, RANGES.bend.good) / 7,
+    }),
+    make('knees', 'setup', knees, {
+      scale: bar(110, 180, knees.value, RANGES.knees),
+      text: `Your knees are at ${Math.round(knees.value)}° at setup, where 180° is straight. About ${RANGES.knees.good[0]}° to ${RANGES.knees.good[1]}° is fine, which is a soft bend.`,
+      title: straight ? 'Soften your knees' : 'Bend your knees less',
+      fix: straight ? 'Stand tall, tilt from your hips, then unlock your knees until you feel your weight in the middle of your feet.'
+        : 'Too much knee bend feels like sitting down. Straighten up a little and get the tilt from your hips instead.',
+      off: 1 + outside(knees.value, RANGES.knees.good) / 10,
+    }),
+    make('posture', 'impact', posture, {
+      scale: bar(0, 25, posture.value, upTo(RANGES.posture.good, RANGES.posture.close)),
+      text: posture.value < 1 ? 'You kept your forward tilt all the way to the ball.'
+        : `You stood up by ${Math.round(posture.value)}° between setup and impact. Up to ${RANGES.posture.good}° is fine.`,
+      title: 'Stay tilted through the ball',
+      fix: 'Make slow swings with your backside touching a wall or chair. Keep it touching until after you’d hit the ball.',
+      off: posture.value / RANGES.posture.good,
+    }),
+    make('hips', 'impact', hips, {
+      scale: bar(0, 40, hips.value, upTo(RANGES.hips.good, RANGES.hips.close)),
+      text: hips.value < 1 ? 'Your hips didn’t move toward the ball in the downswing.'
+        : `Your hips moved toward the ball by ${Math.round(hips.value)}% of your upper body length by impact. Up to ${RANGES.hips.good}% is fine.`,
+      title: 'Keep your hips back',
+      fix: 'Put a chair just behind you so you touch it at setup. In the downswing, feel your front hip turn back into the chair.',
+      off: hips.value / RANGES.hips.good,
+    }),
+  ];
+}
+
 export const PROBLEMS = {
   'no-person': 'I couldn’t see one person clearly through the whole clip. Try a brighter video with the whole body in view, or mark a tighter start and end.',
   'no-swing': 'I couldn’t find a full swing in this clip. It needs the whole swing, from standing over the ball to the finish, with the hands in view.',
-  'no-hands': 'I couldn’t follow your hands well enough. Try a brighter video, filmed from the front, with your hands in view the whole time.',
+  'no-hands': 'I couldn’t follow your hands well enough. Try a brighter video with your hands in view the whole time.',
   order: 'Those moments are out of order. They need to go setup, top, impact, finish.',
   format: 'This browser can’t play that video. On a computer, try Safari, or save the video as an MP4 first.',
   'camera-blocked': 'The camera is blocked. Allow camera access for this site in your browser’s settings, then try again.',
@@ -111,12 +173,13 @@ export const PROBLEMS = {
 // What the live screen says. The first part is large enough to read from the ball.
 export const LIVE = {
   loading: ['Getting ready…', 'The first time takes longer.'],
-  nobody: ['Step into view', 'Face the camera with your whole body showing.'],
+  nobody: ['Step into view', 'Show your whole body, from the front or side-on.'],
   feet: ['Show your feet', 'Step back or tilt the camera down.'],
   head: ['Leave room above', 'Step back so your raised hands will fit.'],
   far: ['Come closer', 'You look small in the picture.'],
   side: ['Move to the middle', 'You’re too close to the edge.'],
-  turn: ['Face the camera', 'Your chest should point at it, with the ball in between.'],
-  ready: ['Ready to swing', 'It stops by itself. Any full swing counts, even a practice one.'],
+  turn: ['Turn a little', 'Face the camera, or stand side-on to it.'],
+  ready: ['Ready to swing', 'Front view. It stops by itself after any full swing.'],
+  'ready-side': ['Ready to swing', 'Side view. It stops by itself after any full swing.'],
   swing: ['Got it', 'Checking your swing.'],
 };

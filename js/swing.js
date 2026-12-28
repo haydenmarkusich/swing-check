@@ -22,6 +22,12 @@ export const RANGES = {
   tempo: { good: [2.5, 4.5], close: [2.0, 5.5] },   // backswing time / downswing time
   head: { good: 20, close: 35 },                    // % of shoulder width
   sway: { good: 15, close: 30 },                    // % of shoulder width
+  // Side view. The hips and body tilt wobble by several points even in a good swing, so these are wide.
+  bend: { good: [24, 45], close: [17, 52] },        // degrees the body tilts forward at setup
+  knees: { good: [140, 168], close: [130, 175] },   // degrees at the knee, 180 is straight
+  posture: { good: 6, close: 12 },                  // degrees of that tilt lost by impact
+  hips: { good: 12, close: 22 },                    // % of body (hip to shoulder) length moved toward the ball
+  // Front view again.
   arm: { good: 145, close: 125 },                   // degrees at the elbow; a straight arm reads 150 to 180 on video
 };
 
@@ -38,6 +44,7 @@ export const CLUBS = {
 
 const TYPICAL_DOWNSWING = 0.26; // seconds, used only to guess how much a clip is slowed down
 const FACE_ON_MIN = 0.45;       // shoulder width / torso length seen by the camera at setup
+const SIDE_ON_MAX = 0.3;        // narrower than this means the camera is side-on
 const CUT = 0.4;                // torso lengths the whole body can move in one frame before it must be a video cut
 const ARM_LEVEL = 0.2;          // the lead arm is read when the hands get this close (in torso lengths) to shoulder height
 
@@ -254,6 +261,41 @@ function findSwing(frames) {
   return { setup, top, impact, finish, setupFound, score: best.score, whole: best.whole };
 }
 
+const shouldersOf = (p) => mid(p[POINT.leftShoulder], p[POINT.rightShoulder]);
+const hipsOf = (p) => mid(p[POINT.leftHip], p[POINT.rightHip]);
+const anklesOf = (p) => mid(p[POINT.leftAnkle], p[POINT.rightAnkle]);
+const degrees = (rad) => (rad * 180) / Math.PI;
+const elbowOrKnee = (a, b, c) => { // the angle at b
+  const deg = Math.abs(degrees(Math.atan2(a.y - b.y, a.x - b.x) - Math.atan2(c.y - b.y, c.x - b.x))) % 360;
+  return deg > 180 ? 360 - deg : deg;
+};
+
+// Side view: how the golfer stands, and whether they keep that shape down to the ball.
+function measureSide(frames, { top, impact }, restOf, torso) {
+  // The hands hang in front of the hips, which tells us which way the ball is.
+  const facing = Math.sign(restOf((p) => mid(p[POINT.leftWrist], p[POINT.rightWrist]).x - hipsOf(p).x)) || 1;
+  const tilt = (p) => degrees(Math.atan2((shouldersOf(p).x - hipsOf(p).x) * facing, hipsOf(p).y - shouldersOf(p).y));
+  // Measured against the feet, so a slightly moving camera doesn't count.
+  const reach = (p) => ((hipsOf(p).x - anklesOf(p).x) * facing / torso) * 100;
+
+  const bend = { value: restOf(tilt) };
+  bend.grade = gradeRange(Math.round(bend.value), RANGES.bend);
+  const knees = {
+    value: restOf((p) => (elbowOrKnee(p[POINT.leftHip], p[POINT.leftKnee], p[POINT.leftAnkle])
+      + elbowOrKnee(p[POINT.rightHip], p[POINT.rightKnee], p[POINT.rightAnkle])) / 2),
+  };
+  knees.grade = gradeRange(Math.round(knees.value), RANGES.knees);
+
+  // The last third of the downswing. One frame alone is too jumpy to judge.
+  const late = frames.slice(top + Math.round((impact - top) * 0.65), impact + 1);
+  const lateOf = (get) => median(late.map((f) => get(f.p)));
+  const posture = { value: Math.max(0, bend.value - lateOf(tilt)) };
+  posture.grade = grade(Math.round(posture.value), RANGES.posture.good, RANGES.posture.close);
+  const hips = { value: Math.max(0, lateOf(reach) - restOf(reach)) };
+  hips.grade = grade(Math.round(hips.value), RANGES.hips.good, RANGES.hips.close);
+  return { facing, bend, knees, posture, hips };
+}
+
 // For live recording: has a full swing just finished? Returns when it started and ended, or null.
 export function finishedSwing(frames) {
   let filled, m;
@@ -269,7 +311,8 @@ export function finishedSwing(frames) {
 }
 
 // For live recording: is the golfer placed well enough to be measured?
-// aspect is the picture's width divided by its height.
+// aspect is the picture's width divided by its height. Returns 'ready' for a front view and
+// 'ready-side' for a side view, or null when it can't tell because the arms are up.
 export function framing(p, aspect) {
   if (!p) return 'nobody';
   const head = mid(p[POINT.leftEar], p[POINT.rightEar]);
@@ -277,15 +320,16 @@ export function framing(p, aspect) {
   const bottom = Math.max(feet[0].y, feet[1].y);
   if (bottom > 0.97 || Math.min(feet[0].v, feet[1].v) < 0.4) return 'feet';
   if (head.y < 0.12) return 'head';
-  if (bottom - head.y < 0.3) return 'far';
+  if (bottom - head.y < 0.22) return 'far';
   const xs = [POINT.leftShoulder, POINT.rightShoulder, POINT.leftAnkle, POINT.rightAnkle].map((j) => p[j].x);
   if (Math.min(...xs) < aspect * 0.08 || Math.max(...xs) > aspect * 0.92) return 'side';
   const torso = dist(mid(p[POINT.leftShoulder], p[POINT.rightShoulder]), mid(p[POINT.leftHip], p[POINT.rightHip]));
   const across = p[POINT.leftShoulder].x - p[POINT.rightShoulder].x;
   const hands = mid(p[POINT.leftWrist], p[POINT.rightWrist]);
   const down = hands.y > mid(p[POINT.leftHip], p[POINT.rightHip]).y - torso * 0.3;
-  if (down && across < torso * 0.35) return 'turn'; // the shoulders only look narrow mid-swing, when the hands are up
-  return 'ready';
+  if (!down) return null; // mid-swing the shoulders turn, so their width says nothing about the camera
+  if (across >= torso * FACE_ON_MIN) return 'ready';
+  return Math.abs(across) < torso * SIDE_ON_MAX ? 'ready-side' : 'turn';
 }
 
 export function indexAt(frames, t) {
@@ -328,10 +372,11 @@ export function measure(frames, moments, club, knownSlowdown) {
   const restOf = (get) => median(rest.map((f) => get(f.p)));
   const shoulders = restOf((p) => dist(p[POINT.leftShoulder], p[POINT.rightShoulder]));
   const torso = restOf((p) => dist(mid(p[POINT.leftShoulder], p[POINT.rightShoulder]), mid(p[POINT.leftHip], p[POINT.rightHip])));
-  // Someone facing the camera has their left shoulder on the right side of the picture.
+  // Which way the camera was looking. Someone facing it has their left shoulder on the right of the picture.
   const behind = restOf((p) => p[POINT.leftShoulder].x - p[POINT.rightShoulder].x) < 0;
   const wide = shoulders / torso >= FACE_ON_MIN;
   const faceOn = wide && !behind;
+  const view = faceOn ? 'front' : shoulders / torso < SIDE_ON_MAX ? 'side' : wide ? 'behind' : 'angled';
 
   // The hands travel toward the target after impact, which tells us which way that is.
   const hx = handPath(frames, 1).x;
@@ -409,5 +454,9 @@ export function measure(frames, moments, club, knownSlowdown) {
 
   if (!faceOn) for (const m of [stance, head, sway, arm]) m.grade = 'angle';
 
-  return { club: forClub ? club : null, tempo, stance, head, sway, arm, faceOn, behind: wide && behind, slowdown, target, leadIsLeft, shoulders, viewRatio: shoulders / torso };
+  const side = view === 'side' ? measureSide(frames, moments, restOf, torso) : {};
+
+  return { club: forClub ? club : null, view, tempo, stance, head, sway, arm, ...side, faceOn, slowdown, target,
+    // From the side, assume the camera is behind the golfer looking at the target, as is usual.
+    leadIsLeft: view === 'side' ? side.facing > 0 : leadIsLeft, shoulders, viewRatio: shoulders / torso };
 }

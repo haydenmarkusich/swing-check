@@ -71,11 +71,14 @@ button:disabled { opacity: .45; cursor: default; }
 .film h3 { font-size: 1.375rem; margin-bottom: 1rem; }
 .film > .small { margin: 1.5rem 0 0; }
 .film-grid { display: grid; gap: 1.5rem; }
-.angles { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.angles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 figure { margin: 0; }
 figure img { display: block; width: 100%; height: auto; border-radius: .625rem; }
 figcaption { font-size: .9375rem; line-height: 1.4; margin-top: .625rem; color: var(--soft); }
-figcaption b, .tips b { display: block; }
+figcaption b, .tips b { display: block; color: var(--text); }
+figure { display: flex; flex-direction: column; }
+figcaption { flex: 1; }
+figure button { margin-top: .75rem; }
 .tips { margin: 0; padding: 0; list-style: none; color: var(--soft); }
 .tips b { color: var(--text); }
 .tips li { padding: .875rem 0; border-top: 1px solid var(--line); }
@@ -140,6 +143,36 @@ progress::-moz-progress-bar { background: var(--on-stage); }
 .extra { border-top: 1px solid var(--line); }
 .extra summary { min-height: 3rem; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
 
+/* progress */
+nav { display: flex; gap: .5rem; }
+#progress { padding-top: 1rem; }
+#progress h2 { font-size: 2rem; letter-spacing: -.025em; }
+#progress > .row { max-width: 26rem; }
+.filters { display: grid; gap: .75rem; margin-bottom: 1.25rem; }
+.filters .club { margin: 0; }
+.filters .segmented { background: var(--fill); }
+.filters .segmented button[aria-pressed="true"] { background: var(--text); color: var(--page); }
+.charts { display: grid; gap: 1rem; margin-bottom: 1rem; }
+.chart { border: 1px solid var(--line); border-radius: .75rem; background: var(--card); padding: 1rem 1.25rem; min-width: 0; }
+.chart-top { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+.chart .value { font-size: 1.5rem; font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.chart p { margin: 0; }
+.plot { position: relative; margin-top: .75rem; }
+.plot svg { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; border-radius: .25rem; cursor: crosshair; }
+.zone { fill: var(--band-good); opacity: .32; }
+.path { fill: none; stroke: var(--text); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.dot { fill: var(--text); stroke: var(--card); stroke-width: 2; }
+.cross { stroke: var(--soft); stroke-width: 1; }
+.tip { position: absolute; left: 0; bottom: calc(100% + .25rem); padding: .375rem .625rem; border-radius: .375rem; background: var(--text); color: var(--page); font-size: .875rem; pointer-events: none; }
+.ends { display: flex; justify-content: space-between; margin-top: .375rem; }
+.chart .move { margin-top: .75rem; padding-top: .75rem; border-top: 1px solid var(--line); font-size: .9375rem; }
+.scroll { overflow-x: auto; margin-bottom: 1rem; }
+table { border-collapse: collapse; font-size: .9375rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: .5rem 1rem .5rem 0; white-space: nowrap; border-bottom: 1px solid var(--line); }
+th { color: var(--soft); font-size: .875rem; font-weight: 600; }
+.extra p { max-width: 40rem; }
+.extra .row { max-width: 26rem; }
+
 /* live recording */
 body.recording { overflow: hidden; }
 #record { position: fixed; inset: 0; z-index: 10; background: #000; color: var(--on-stage); display: flex; flex-direction: column; }
@@ -154,6 +187,8 @@ body.recording { overflow: hidden; }
 .camera-bar > :first-child { justify-self: start; } .camera-bar > :last-child { justify-self: end; }
 #record #liveStop { background: var(--on-stage); color: #0b0e0d; }
 
+@media (max-width: 22rem) { h1 img { display: none; } header button { padding: .5rem .625rem; } }
+@media (min-width: 40rem) { .charts { grid-template-columns: 1fr 1fr; } .filters { grid-template-columns: minmax(0, 20rem) minmax(0, 18rem); align-items: center; } }
 @media (min-width: 56rem) {
   #pick { grid-template-columns: minmax(0, 1fr) minmax(0, 26rem); gap: 3rem 4rem; align-items: center; padding-top: 1.5rem; }
   .start { max-width: 30rem; }
