@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- connect-src 'self' keeps everything on this device. It also stops the pose library from sending usage stats to Google. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Swing Check</title>
+<meta name="description" content="Check your golf swing from a video. Nothing is uploaded.">
+<meta name="theme-color" content="#0c1f19">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header>
+  <h1>Swing Check</h1>
+  <button id="again" class="quiet" hidden>New video</button>
+</header>
+
+<main>
+  <section id="pick">
+    <h2>See what your swing is doing</h2>
+    <p>Choose a video of one swing, filmed from the front. You’ll get your tempo, head movement, sway and lead arm, plus one thing to work on.</p>
+    <label class="button main" for="file">Choose or record a video</label>
+    <input id="file" type="file" accept="video/*">
+    <button id="example">See an example</button>
+    <p class="small">Your video stays on this device. Nothing is uploaded.</p>
+    <h3>Where to film from</h3>
+    <div class="angles">
+      <figure>
+        <img src="example/front.jpg" width="600" height="800" alt="A golfer over the ball, seen from the front. Their chest faces the camera and their whole body is in view.">
+        <figcaption><b class="good">Yes: from the front.</b> Chest facing the camera, whole body in view.</figcaption>
+      </figure>
+      <figure>
+        <img src="example/side.jpg" width="600" height="800" alt="The same golfer seen from the side, in line with where the ball will go.">
+        <figcaption><b class="work">Not from the side.</b> Only tempo can be measured from here.</figcaption>
+      </figure>
+    </div>
+    <h3>How to film it</h3>
+    <ul class="tips">
+      <li><b>Face the golfer,</b> with the ball between you and them, well out of reach of the club and the ball.</li>
+      <li><b>Hold the phone still</b> at hand height, about 10 feet away. Leaning it on a bag works.</li>
+      <li><b>Show the whole body,</b> feet to raised hands, for the whole swing.</li>
+      <li><b>Use slow motion if you can.</b> It gives a much better reading of tempo. Keep the whole swing inside the slowed-down part.</li>
+      <li><b>Wait a second</b> over the ball before you start.</li>
+    </ul>
+    <p class="small credit">Example photos and video: Hut2026 on Wikimedia Commons, public domain (CC0).</p>
+  </section>
+
+  <div id="work" hidden>
+    <div id="stage">
+      <video id="video" playsinline muted preload="auto"></video>
+      <canvas id="draw" aria-hidden="true"></canvas>
+      <div id="busy" hidden>
+        <canvas id="live" aria-hidden="true"></canvas>
+        <div class="progress">
+          <p id="busyText" role="status">Getting ready…</p>
+          <progress id="bar" max="1" value="0" aria-label="Progress"></progress>
+          <button id="cancel" class="quiet">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="side">
+      <div id="player">
+        <div class="moments" id="moments" role="group" aria-label="Jump to a moment" hidden></div>
+        <input id="seek" type="range" min="0" max="1" step="any" value="0" aria-label="Position in video">
+        <div class="controls">
+          <button id="back" aria-label="Back one frame">‹</button>
+          <button id="play">Play</button>
+          <button id="next" aria-label="Forward one frame">›</button>
+          <div id="speeds" class="speeds" role="group" aria-label="Playback speed" hidden></div>
+        </div>
+      </div>
+
+      <section id="trim">
+        <h2>Which swing?</h2>
+        <p>If the video has more than one swing, move to each end of the one you want and mark it. If it has just one, go straight to checking.</p>
+        <div class="row">
+          <button id="setFrom">Start here</button>
+          <button id="setTo">End here</button>
+        </div>
+        <p class="small" id="trimText"></p>
+        <p id="problem" class="notice" role="alert" hidden></p>
+        <button id="check" class="main">Check this swing</button>
+      </section>
+
+      <section id="results" hidden></section>
+    </div>
+  </div>
+</main>
+<noscript>Swing Check needs JavaScript.</noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

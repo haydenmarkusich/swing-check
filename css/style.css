@@ -1,0 +1,101 @@
+:root {
+  color-scheme: light dark;
+  --page: #edf2f0; --card: #ffffff; --text: #10231c; --soft: #50635b; --line: #cbd7d1;
+  --main: #0b6a4a; --on-main: #ffffff;
+  --good: #0b6a4a; --close: #8a5a00; --work: #b3341f;
+  --stage: #0c1f19;
+  --lead: #ff8a3d; --trail: #5cc8ff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0c1512; --card: #15221d; --text: #e8f0ec; --soft: #a0b3aa; --line: #2c3e37;
+    --main: #4fc795; --on-main: #06241a;
+    --good: #5dd3a2; --close: #f0b94d; --work: #ff8b74;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--page); color: var(--text); font: 1.0625rem/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header, main { max-width: 68rem; margin: 0 auto; padding: 0 max(1rem, env(safe-area-inset-right)) 0 max(1rem, env(safe-area-inset-left)); }
+header { display: flex; align-items: center; justify-content: space-between; min-height: 3.75rem; padding-top: env(safe-area-inset-top); }
+main { padding-bottom: calc(3rem + env(safe-area-inset-bottom)); }
+h1 { font-size: 1.0625rem; margin: 0; }
+h2 { font-size: 1.5rem; line-height: 1.2; margin: 0 0 .5rem; letter-spacing: -.01em; text-wrap: balance; }
+h3 { font-size: 1.0625rem; margin: 0; }
+p { margin: 0 0 1rem; }
+.small { font-size: .9375rem; color: var(--soft); }
+
+button, .button {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: .5rem 1rem;
+  border: 1px solid var(--line); border-radius: .625rem; background: var(--card); color: var(--text);
+  font: inherit; font-weight: 550; cursor: pointer; touch-action: manipulation;
+}
+.main { background: var(--main); border-color: var(--main); color: var(--on-main); min-height: 3.25rem; width: 100%; font-weight: 650; }
+.quiet { background: none; }
+button[aria-pressed="true"] { border-color: var(--main); box-shadow: inset 0 0 0 1px var(--main); color: var(--main); }
+:focus-visible, #file:focus-visible + * { outline: 3px solid var(--trail); outline-offset: 2px; }
+
+#pick { max-width: 34rem; margin: 1.5rem auto 0; }
+#pick h2 { font-size: 2rem; }
+#pick .main { margin: .5rem 0 .75rem; }
+#pick h3 { margin: 2rem 0 .5rem; }
+#example { width: 100%; margin-bottom: .75rem; }
+.angles { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+figure { margin: 0; }
+figure img { display: block; width: 100%; height: auto; border-radius: .625rem; }
+figcaption { font-size: .9375rem; line-height: 1.4; margin-top: .5rem; }
+.credit { margin-top: 1rem; }
+#pick:focus-within .button:has(+ #file:focus-visible) { outline: 3px solid var(--trail); outline-offset: 2px; }
+#file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.tips { margin: 0; padding: 0; list-style: none; }
+.tips li { padding: .75rem 0; border-top: 1px solid var(--line); }
+
+#work { display: grid; gap: 1.25rem; }
+#stage { position: relative; background: var(--stage); border-radius: .875rem; overflow: hidden; display: grid; place-items: center; min-height: 12rem; }
+#stage > video { display: block; max-width: 100%; max-height: 62svh; }
+#draw { position: absolute; pointer-events: none; }
+#busy { position: absolute; inset: 0; background: var(--stage); color: #eef5f1; display: grid; place-items: center; }
+#live { max-width: 100%; max-height: 100%; opacity: .55; grid-area: 1 / 1; }
+.progress { grid-area: 1 / 1; z-index: 1; width: min(18rem, 86%); text-align: center; background: rgb(12 31 25 / .85); border-radius: .875rem; padding: 1rem; }
+.progress p { margin: 0 0 .5rem; }
+.progress button { color: inherit; border-color: rgb(255 255 255 / .35); margin-top: .75rem; }
+progress { width: 100%; height: .5rem; accent-color: var(--trail); }
+
+#side { min-width: 0; }
+#player { margin-bottom: 1.75rem; }
+#seek { width: 100%; height: 2.25rem; margin: 0; accent-color: var(--main); }
+.moments { display: grid; grid-template-columns: repeat(4, 1fr); gap: .375rem; margin-bottom: .25rem; }
+.moments button { padding: .5rem .25rem; font-size: .9375rem; }
+.controls { display: flex; gap: .375rem; flex-wrap: wrap; }
+.controls > button { min-width: 2.75rem; }
+#play { min-width: 5.25rem; }
+.speeds { display: flex; gap: .375rem; margin-left: auto; }
+.speeds button { padding: .5rem .7rem; font-size: .9375rem; }
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-bottom: .5rem; }
+.notice { border: 1px solid var(--close); border-radius: .625rem; padding: .75rem 1rem; background: var(--card); }
+
+.guide { border: 1px solid var(--line); border-radius: .875rem; background: var(--card); padding: 1.125rem 1.25rem; margin-bottom: 1rem; }
+.guide ol { margin: 0 0 1rem; padding-left: 1.25rem; }
+.guide li { margin-bottom: .375rem; }
+.focus { background: var(--stage); color: #eef5f1; border-radius: .875rem; padding: 1.125rem 1.25rem; margin-bottom: 1rem; }
+.focus h2 { margin-bottom: .375rem; }
+.focus p { margin: 0; }
+.focus p + p { margin-top: .625rem; }
+.measure { border-top: 1px solid var(--line); padding: 1rem 0; }
+.measure .top { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+.measure .value { font-size: 1.375rem; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.measure p { margin: .25rem 0 0; }
+.verdict { font-weight: 650; }
+.good { color: var(--good); } .close { color: var(--close); } .work { color: var(--work); } .unsure, .angle { color: var(--soft); }
+details { border-top: 1px solid var(--line); padding: .5rem 0; }
+summary { min-height: 2.75rem; display: flex; align-items: center; cursor: pointer; font-weight: 550; }
+summary::before { content: "+"; width: 1.25rem; } details[open] > summary::before { content: "–"; }
+.key { display: inline-block; width: .75rem; height: .75rem; border-radius: 50%; margin-right: .375rem; }
+.key.lead { background: var(--lead); } .key.trail { background: var(--trail); margin-left: .75rem; }
+
+@media (min-width: 56rem) {
+  #work { grid-template-columns: minmax(0, 1fr) minmax(0, 26rem); gap: 2rem; align-items: start; }
+  #stage { position: sticky; top: 1rem; }
+  #stage > video { max-height: 82svh; }
+}

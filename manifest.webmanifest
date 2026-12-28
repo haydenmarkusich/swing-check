@@ -1,0 +1,2 @@
+{ "name": "Swing Check", "short_name": "Swing Check", "start_url": "./", "display": "standalone", "background_color": "#0c1f19", "theme_color": "#0c1f19",
+  "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png" }] }
