@@ -14,6 +14,10 @@ The ranges are starting points based on common coaching advice. They are all in 
 
 **Try it:** [haydenmarkusich.github.io/swing-check](https://haydenmarkusich.github.io/swing-check/). Tap "See an example" to watch it check a swing.
 
+## Live recording
+
+Tap Record live and lean the phone where it can see you from the front. It says when you're in frame, beeps when it's ready, stops by itself after a full swing, and plays the swing back in slow motion with the results. "Stop and check" ends it by hand. Tempo from a live recording is rougher than from an uploaded slow-motion video.
+
 ## Run it on a computer
 
 Double-click `start.command`, or run `python3 -m http.server` here and open the address it prints. Opening `index.html` directly doesn't work, because browsers block parts of the app when it isn't served.
@@ -30,6 +34,8 @@ Everything runs in the browser and no video is uploaded. The MediaPipe library s
 
 - `js/swing.js`: finds the swing and measures it. No browser code.
 - `js/pose.js`: reads the video and tracks the body
+- `js/live.js`: records from the camera and notices when a swing has finished
+- `js/draw.js`: draws the body lines and head rings
 - `js/advice.js`: the words and drills for each result
 - `js/app.js`: the screens
 - `example/`: the example swing and angle photos, by Hut2026 on [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Suvichaya_Vinijchaitham_Golf_Swing_Slow_Mo_2026.webm), public domain (CC0)
@@ -45,4 +51,4 @@ Everything runs in the browser and no video is uploaded. The MediaPipe library s
 
 ## Next
 
-Side-on (down-the-line) measurements, recording inside the app with instant replay, and progress over time.
+Side-on (down-the-line) measurements and progress over time.

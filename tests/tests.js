@@ -1,6 +1,6 @@
 // Draws made-up swings with known tempo, head movement, sway and arm bend, then checks
 // that the analysis reads the same numbers back.
-import { findMoments, measure, fillGaps, blend, splitAtCuts, turningPoints, SwingError } from '../js/swing.js';
+import { findMoments, measure, fillGaps, blend, splitAtCuts, turningPoints, finishedSwing, framing, SwingError } from '../js/swing.js';
 
 const out = document.getElementById('out');
 let failed = 0;
@@ -160,6 +160,30 @@ test('missing frames are filled in, but not a clip without a person', () => {
   throw new Error('no error');
 });
 test('turning points ignore small wiggles', () => same(turningPoints([0, 0.1, 0, 0.1, 1, 0.9, 1, 0], 0.5).length, 3, 'count'));
+
+test('live: a swing is noticed soon after it ends, and not before', () => {
+  for (const fps of [15, 20, 30]) for (let n = 0; n < 5; n++) {
+    const f = swing({ fps, wait: 2, after: 1.5 }); // impact at 3.07 s, finish at about 3.5 s
+    const seen = f.findIndex((_, i) => i > 20 && finishedSwing(f.slice(0, i + 1)));
+    if (seen < 0) throw new Error(`never noticed at ${fps} fps`);
+    near(f[seen].t, 3.95, 0.3, `noticed at ${fps} fps`);
+  }
+});
+test('live: standing, a waggle and a half swing back do not count', () => {
+  const quiet = swing({ fps: 30, wait: 5 }).filter((f) => f.t < 4.9);
+  same(finishedSwing(quiet), null, 'standing');
+  const f = swing({ fps: 30, wait: 2 }).filter((x) => x.t < 2.4), back = [...f].reverse();
+  const waggle = [...f, ...back].map((x, i) => ({ p: x.p, t: i / 30 }));
+  same(finishedSwing(waggle), null, 'waggle');
+});
+test('live: framing advice', () => {
+  const [{ p }] = swing({}), move = (fn) => p.map((q) => ({ ...q, ...fn(q) }));
+  same(framing(p, 1), 'ready', 'fine'); same(framing(null, 1), 'nobody', 'empty');
+  same(framing(move((q) => ({ y: q.y + 0.05 })), 1), 'feet', 'feet cut off');
+  same(framing(move((q) => ({ x: q.x + 0.4 })), 1), 'side', 'off to the side');
+  same(framing(move((q) => ({ x: 0.5 + (q.x - 0.5) * 0.3, y: 0.5 + (q.y - 0.5) * 0.3 })), 1), 'far', 'too far');
+  same(framing(swing({ sideOn: true })[0].p, 1), 'turn', 'side-on');
+});
 
 document.title = failed ? `${failed} failed` : 'all passed';
 document.body.dataset.done = '1';

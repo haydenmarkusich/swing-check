@@ -23,6 +23,16 @@ export function loadTracker() {
   return loading;
 }
 
+// Tracks the body in one live camera frame. Uses a smaller picture than a full check, to keep up.
+export function trackLive(tracker, video, canvas) {
+  const scale = Math.min(1, 640 / Math.max(video.videoWidth, video.videoHeight));
+  const w = Math.round(video.videoWidth * scale), h = Math.round(video.videoHeight * scale);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  canvas.getContext('2d').drawImage(video, 0, 0, w, h);
+  const found = tracker.detectForVideo(canvas, (clock += 33)).landmarks[0];
+  return found ? found.map((q) => ({ x: (q.x * w) / h, y: q.y, v: q.visibility ?? 1 })) : null;
+}
+
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function seek(video, t) {
@@ -124,7 +134,7 @@ async function playThrough(video, to, rate, signal, onFrame) {
 }
 
 // Returns { frames, moments, fps }. report(stage, share, canvas, frame) is called as it goes.
-export async function trackSwing(video, range, report, signal, play = true) {
+export async function trackSwing(video, range, report, signal, { play = true, edited = true } = {}) {
   report('load', 0);
   const tracker = await loadTracker();
   signal.throwIfAborted();
@@ -134,12 +144,12 @@ export async function trackSwing(video, range, report, signal, play = true) {
   if ((to - from) * fps > MAX_FRAMES) {
     const scan = await pass(video, tracker, { from, to, step: (to - from) / SCAN_FRAMES, fps, play }, (s, c, f) => report('scan', s, c, f), signal);
     const filled = fillGaps(scan);
-    const m = findMoments(filled);
+    const m = findMoments(filled, { edited });
     const length = filled[m.finish].t - filled[m.setup].t;
     from = Math.max(from, filled[m.setup].t - Math.max(0.5, length * 0.15));
     to = Math.min(to, filled[m.finish].t + Math.max(0.4, length * 0.1));
   }
   const step = Math.max(1 / fps, (to - from) / MAX_FRAMES);
   const frames = fillGaps(await pass(video, tracker, { from, to, step, fps, play }, (s, c, f) => report('track', s, c, f), signal));
-  return { frames, moments: findMoments(frames), fps };
+  return { frames, moments: findMoments(frames, { edited }), fps };
 }

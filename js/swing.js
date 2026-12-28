@@ -163,14 +163,15 @@ const average = (list, a, b) => {
 // Finds the swing from the path of the hands: high (top of backswing), low (impact),
 // high again on the other side (finish). Compares shapes, not seconds, so it works
 // the same for normal and slow-motion clips.
-export function findMoments(frames) {
+// edited: false skips the search for cuts, for video straight from the camera.
+export function findMoments(frames, { edited = true } = {}) {
   let best = null, problem = null;
-  for (const [first, last] of splitAtCuts(frames)) {
+  for (const [first, last] of edited ? splitAtCuts(frames) : [[0, frames.length - 1]]) {
     if (last - first < 6) continue;
     try {
       const m = findSwing(frames.slice(first, last + 1));
       if (!best || m.score > best.score) {
-        best = { score: m.score, setupFound: m.setupFound };
+        best = { score: m.score, setupFound: m.setupFound, whole: m.whole };
         for (const k of MOMENTS) best[k] = m[k] + first;
       }
     } catch (e) { if (!(e instanceof SwingError)) throw e; problem ??= e; }
@@ -201,7 +202,7 @@ function findSwing(frames) {
     while (low > before && height[low] > height[b.i] + 0.45) low--;
     const whole = height[low] <= height[b.i] + 0.45 && a.i - low > (b.i - a.i) * 0.7;
     const score = speed * (crossing < 0.2 ? 0.4 : 1) * (whole ? 1 : 0.2);
-    if (!best || score > best.score) best = { top: a.i, impact: b.i, finish: c.i, from: k > 1 ? turns[k - 2].i : 0, score };
+    if (!best || score > best.score) best = { top: a.i, impact: b.i, finish: c.i, from: k > 1 ? turns[k - 2].i : 0, score, whole };
   }
   if (!best) throw new SwingError('no-swing');
 
@@ -250,7 +251,41 @@ function findSwing(frames) {
   let setupFound = setup >= 0;
   if (setup < 0) setup = peak(best.from, top, -1);
   if (setup < 1) setupFound = false; // the clip starts with the hands already moving
-  return { setup, top, impact, finish, setupFound, score: best.score };
+  return { setup, top, impact, finish, setupFound, score: best.score, whole: best.whole };
+}
+
+// For live recording: has a full swing just finished? Returns when it started and ended, or null.
+export function finishedSwing(frames) {
+  let filled, m;
+  try { filled = fillGaps(frames); m = findMoments(filled, { edited: false }); } catch (e) {
+    if (e instanceof SwingError) return null;
+    throw e;
+  }
+  const t = (k) => filled[m[k]].t;
+  const back = t('top') - t('setup'), down = t('impact') - t('top');
+  if (!m.whole || down < 0.1 || down > 0.7 || back < 0.25) return null;
+  if (filled.at(-1).t - t('finish') < 0.5) return null; // still swinging
+  return { from: t('setup'), to: t('finish') };
+}
+
+// For live recording: is the golfer placed well enough to be measured?
+// aspect is the picture's width divided by its height.
+export function framing(p, aspect) {
+  if (!p) return 'nobody';
+  const head = mid(p[POINT.leftEar], p[POINT.rightEar]);
+  const feet = [p[POINT.leftAnkle], p[POINT.rightAnkle]];
+  const bottom = Math.max(feet[0].y, feet[1].y);
+  if (bottom > 0.97 || Math.min(feet[0].v, feet[1].v) < 0.4) return 'feet';
+  if (head.y < 0.12) return 'head';
+  if (bottom - head.y < 0.3) return 'far';
+  const xs = [POINT.leftShoulder, POINT.rightShoulder, POINT.leftAnkle, POINT.rightAnkle].map((j) => p[j].x);
+  if (Math.min(...xs) < aspect * 0.08 || Math.max(...xs) > aspect * 0.92) return 'side';
+  const torso = dist(mid(p[POINT.leftShoulder], p[POINT.rightShoulder]), mid(p[POINT.leftHip], p[POINT.rightHip]));
+  const across = p[POINT.leftShoulder].x - p[POINT.rightShoulder].x;
+  const hands = mid(p[POINT.leftWrist], p[POINT.rightWrist]);
+  const down = hands.y > mid(p[POINT.leftHip], p[POINT.rightHip]).y - torso * 0.3;
+  if (down && across < torso * 0.35) return 'turn'; // the shoulders only look narrow mid-swing, when the hands are up
+  return 'ready';
 }
 
 export function indexAt(frames, t) {
@@ -275,7 +310,8 @@ const gradeRange = (value, { good, close }) => {
 };
 
 // moments: frame indexes for setup, top, impact and finish. club: a key of CLUBS, or nothing.
-export function measure(frames, moments, club) {
+// slowdown: how many times the video is slowed down, if known.
+export function measure(frames, moments, club, knownSlowdown) {
   const forClub = CLUBS[club] ?? null;
   const { setup, top, impact, finish } = moments;
   if (!(setup < top && top < impact && impact < finish)) throw new SwingError('order');
@@ -305,7 +341,7 @@ export function measure(frames, moments, club) {
   const backswing = frames[top].t - frames[setup].t;
   const downswing = frames[impact].t - frames[top].t;
   const step = (frames[frames.length - 1].t - frames[0].t) / (frames.length - 1);
-  const slowdown = guessSlowdown(downswing);
+  const slowdown = knownSlowdown ?? guessSlowdown(downswing);
 
   const tempo = {
     value: backswing / downswing,

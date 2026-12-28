@@ -1,0 +1,33 @@
+// Draws the tracked body and head rings. h is the height of the canvas in pixels.
+import { POINT } from './swing.js';
+
+const LEFT = [[POINT.leftShoulder, POINT.leftElbow], [POINT.leftElbow, POINT.leftWrist], [POINT.leftHip, POINT.leftKnee], [POINT.leftKnee, POINT.leftAnkle]];
+const RIGHT = LEFT.map(([a, b]) => [a + 1, b + 1]); // right-side points come straight after left ones
+const TRUNK = [[POINT.leftShoulder, POINT.rightShoulder], [POINT.leftHip, POINT.rightHip], [POINT.leftShoulder, POINT.leftHip], [POINT.rightShoulder, POINT.rightHip]];
+
+export function skeleton(ctx, p, h, leadIsLeft) {
+  const line = (pairs, color) => {
+    ctx.beginPath();
+    for (const [a, b] of pairs) { ctx.moveTo(p[a].x * h, p[a].y * h); ctx.lineTo(p[b].x * h, p[b].y * h); }
+    ctx.strokeStyle = 'rgb(0 0 0 / .4)'; ctx.lineWidth = h * 0.009; ctx.stroke();
+    ctx.strokeStyle = color; ctx.lineWidth = h * 0.005; ctx.stroke();
+  };
+  ctx.lineCap = ctx.lineJoin = 'round';
+  line(TRUNK, '#ffffff');
+  line(leadIsLeft ? RIGHT : LEFT, '#5cc8ff');
+  line(leadIsLeft ? LEFT : RIGHT, '#ff8a3d');
+  ctx.fillStyle = '#ffffff';
+  for (const j of new Set([...LEFT, ...RIGHT].flat())) { ctx.beginPath(); ctx.arc(p[j].x * h, p[j].y * h, h * 0.0045, 0, Math.PI * 2); ctx.fill(); }
+}
+
+const headOf = (p) => ({ x: (p[POINT.leftEar].x + p[POINT.rightEar].x) / 2, y: (p[POINT.leftEar].y + p[POINT.rightEar].y) / 2 });
+
+// A dashed ring where the head started and a solid ring where it is now.
+export function headRings(ctx, start, now, shoulders, h) {
+  ctx.lineWidth = h * 0.0035; ctx.strokeStyle = '#ffffff';
+  for (const [p, dash] of [[start, [h * 0.012, h * 0.01]], [now, []]]) {
+    const q = headOf(p);
+    ctx.setLineDash(dash); ctx.beginPath(); ctx.arc(q.x * h, q.y * h, shoulders * 0.42 * h, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.setLineDash([]);
+}
