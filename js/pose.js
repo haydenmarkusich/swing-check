@@ -40,10 +40,11 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 function seek(video, t) {
   return new Promise((resolve, reject) => {
     if (Math.abs(video.currentTime - t) < 1e-4 && !video.seeking && video.readyState >= 2) return resolve();
-    const done = (fn, arg) => { clearTimeout(timer); video.removeEventListener('seeked', ok); video.removeEventListener('error', bad); fn(arg); };
+    const done = (fn, arg) => { clearTimeout(timer); clearInterval(nudge); video.removeEventListener('seeked', ok); video.removeEventListener('error', bad); fn(arg); };
     const ok = () => done(resolve);
     const bad = () => done(reject, new Error('video'));
-    const timer = setTimeout(bad, 15000);
+    const timer = setTimeout(bad, 20000);
+    const nudge = setInterval(() => { video.currentTime = t; }, 2500); // on a busy device a jump can get stuck, and asking again frees it
     video.addEventListener('seeked', ok);
     video.addEventListener('error', bad);
     video.currentTime = t;
