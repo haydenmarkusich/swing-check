@@ -1,6 +1,7 @@
 // Reads a video frame by frame and tracks the body in each one, all on this device.
 import { FilesetResolver, PoseLandmarker } from '../vendor/mediapipe/vision_bundle.js';
 import { findMoments, fillGaps } from './swing.js';
+import { steady } from './steady.js';
 
 const FILES = new URL('../vendor/mediapipe/', import.meta.url).href;
 const MAX_FRAMES = 600;   // most frames tracked in one pass
@@ -142,7 +143,7 @@ async function playThrough(video, to, rate, signal, onFrame) {
   if (failure) throw failure;
 }
 
-// Returns { frames, moments, fps }. report(stage, share, canvas, frame) is called as it goes.
+// Returns { frames, calm, moments, fps }: frames are the readings to measure, calm the ones to draw. report(stage, share, canvas, frame) is called as it goes.
 export async function trackSwing(video, range, report, signal, { play = true, edited = true } = {}) {
   report('load', 0);
   const tracker = await loadTracker();
@@ -160,5 +161,6 @@ export async function trackSwing(video, range, report, signal, { play = true, ed
   }
   const step = Math.max(1 / fps, (to - from) / MAX_FRAMES);
   const frames = fillGaps(await pass(video, tracker, { from, to, step, fps, play }, (s, c, f) => report('track', s, c, f), signal));
-  return { frames, moments: findMoments(frames, { edited }), fps };
+  const moments = findMoments(frames, { edited });
+  return { frames, calm: steady(frames, moments, { edited }), moments, fps };
 }

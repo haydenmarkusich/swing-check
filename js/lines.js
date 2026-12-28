@@ -4,6 +4,7 @@
 import { POINT, MOMENTS, CLUBS, median, smooth, measure } from './swing.js';
 import { VIEWS } from './advice.js';
 import { DATA } from './pro-data.js';
+import { steady } from './steady.js';
 
 const KEPT = Object.values(POINT); // the points stored for every frame, in this order
 const STEPS = [24, 20, 16, 16];    // samples from setup to top, to impact, to finish, and after it
@@ -80,7 +81,7 @@ export function linesOf(frames, moments, result) {
 export function makePro(about, frames, moments) {
   const result = measure(frames, moments, about.club);
   const values = Object.fromEntries(VIEWS[result.view].metrics.map((m) => [m, Math.round(result[m].value * 100) / 100]));
-  return { ...about, view: result.view, values, frames: linesOf(frames, moments, result) };
+  return { ...about, view: result.view, values, frames: linesOf(steady(frames, moments), moments, result) };
 }
 
 // Two letters per number, so a swing takes about 4 KB in the browser's small storage.

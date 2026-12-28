@@ -53,6 +53,7 @@ Everything runs in the browser and no video is uploaded. The MediaPipe library s
 - `js/swing.js`: finds the swing and measures it. No browser code.
 - `js/pose.js`: reads the video and tracks the body
 - `js/live.js`: records from the camera and notices when a swing has finished
+- `js/steady.js`: takes the twitching out of the drawn lines. Measurements use the original readings
 - `js/draw.js`: draws the body lines and head rings
 - `js/advice.js`: the words and drills for each result
 - `js/history.js`: saves past results in the browser and works out trends
@@ -70,7 +71,7 @@ Everything runs in the browser and no video is uploaded. The MediaPipe library s
 - The club and ball aren't tracked, so the app can't tell which club you're using. You choose it.
 - The pro comparison is only as good as the camera angle. Filming from a slightly different spot shifts the lines.
 - It's made for full swings, not putts, chips or pitches.
-- At the top of the swing the lead shoulder turns under the chin, so the arms can be drawn wrong there. That's why the lead arm is measured earlier.
+- At the top of the swing the lead shoulder turns under the chin, so the arms are partly guessed there. That's why the lead arm is measured earlier.
 - Slow-motion clips need to be slowed for the whole swing. If the speed changes partway through, tempo will be wrong.
 
 ## Next

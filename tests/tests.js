@@ -2,6 +2,7 @@
 // that the analysis reads the same numbers back.
 import { findMoments, measure, fillGaps, blend, splitAtCuts, turningPoints, finishedSwing, framing, SwingError } from '../js/swing.js';
 import { describe, VIEWS } from '../js/advice.js';
+import { steady } from '../js/steady.js';
 import { trend } from '../js/history.js';
 import { PROS, makePro, fitted, standing, linesOf, pack, unpack, isPacked } from '../js/lines.js';
 
@@ -282,6 +283,35 @@ test('a left-hander is kept as a right-hander, so the lead arm keeps its color',
   const kept = (lefty) => { const { f, m, r } = read({ lefty, fps: 120, noise: 0, bend: 30 }); return linesOf(f, m, r); };
   const [a, b] = [kept(false), kept(true)];
   for (const i of [0, 24, 44, 60]) near(Math.max(...a[i].map((v, n) => Math.abs(v - b[i][n]))), 0, 30, `pose ${i}`);
+});
+
+const HANDS = [15, 16], away = (a, b, joints, from, to) => {
+  let sum = 0, n = 0;
+  for (let i = from; i <= to; i++) for (const j of joints) { sum += (a[i].p[j].x - b[i].p[j].x) ** 2 + (a[i].p[j].y - b[i].p[j].y) ** 2; n++; }
+  return Math.sqrt(sum / n);
+};
+for (const [fps, slow, share] of [[30, 1, 0.95], [60, 1, 0.75], [60, 6, 0.4]]) test(`steadying brings wobbly lines closer to the real swing at ${fps} fps${slow > 1 ? ' in slow motion' : ''}`, () => {
+  const truth = swing({ fps, slow, noise: 0 }), rough = swing({ fps, slow, noise: 0.012 }), m = findMoments(truth), calm = steady(rough, m);
+  for (const [name, a, b, most] of [['whole swing', m.setup, m.finish, share], ['downswing', m.top, m.impact, fps === 30 ? 1.15 : 1]]) {
+    const was = away(rough, truth, HANDS, a, b), now = away(calm, truth, HANDS, a, b);
+    if (now > was * most) throw new Error(`${name}: ${now.toFixed(4)} from ${was.toFixed(4)}`);
+  }
+});
+test('steadying drops a jump, keeps the timing, and never blends across a cut', () => {
+  const f = swing({ fps: 60, slow: 6, noise: 0.002 }), m = findMoments(f), mid = (m.setup + m.top) >> 1, real = f[mid].p[15];
+  const bad = f.map((q, i) => (Math.abs(i - mid) <= 1 ? { t: q.t, p: q.p.map((w, j) => (j === 15 ? { ...w, x: w.x + 0.2 } : w)) } : q));
+  const got = steady(bad, m); near(got[mid].p[15].x, real.x, 0.02, 'jump'); same(got.length, f.length, 'frames'); same(got[9].t, f[9].t, 'times');
+  const cut = f.map((q, i) => (i < 40 ? { t: q.t, p: q.p.map((w) => ({ ...w, x: w.x + 0.5 })) } : q)), joined = steady(cut, m);
+  near(joined[39].p[23].x, cut[39].p[23].x, 0.01, 'before the cut'); near(joined[40].p[23].x, cut[40].p[23].x, 0.01, 'after it');
+});
+
+test('a hand that reads far from the club is brought back to the other one', () => {
+  const f = swing({ fps: 60, slow: 6, noise: 0.002 }), m = findMoments(f);
+  // For a third of the swing the hidden hand reads as down by the hip, with low confidence.
+  const bad = f.map((q, i) => (i > m.top - 60 && i < m.top + 30 ? { t: q.t, p: q.p.map((w, j) => (j === 16 ? { x: q.p[24].x, y: q.p[24].y, v: 0.2 } : w)) } : q));
+  const got = steady(bad, m);
+  for (const i of [m.top - 40, m.top, m.top + 20]) near(Math.hypot(got[i].p[16].x - f[i].p[16].x, got[i].p[16].y - f[i].p[16].y), 0, 0.02, `frame ${i - m.top} from the top`);
+  same(bad[m.top].p[16].v, 0.2, 'the readings themselves are left alone');
 });
 
 document.title = failed ? `${failed} failed` : 'all passed';

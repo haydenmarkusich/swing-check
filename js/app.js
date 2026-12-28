@@ -369,7 +369,7 @@ function paint(t) {
   if (!swing) return;
   ctx.save();
   if (bare) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, draw.width, h); closeUp(ctx, h); }
-  const { frames, moments } = swing;
+  const { calm: frames, moments } = swing;
   if (t >= frames[0].t - 0.1 && t <= frames.at(-1).t + 0.1) {
     const i = indexAt(frames, t), j = Math.min(frames.length - 1, Math.max(0, i + (t > frames[i].t ? 1 : -1)));
     const gap = frames[j].t - frames[i].t;
@@ -437,9 +437,9 @@ function scaleBar({ min, max, value, good, close }) {
 }
 
 function showResults() {
-  place = standing(swing.frames, swing.moments.setup);
+  place = standing(swing.calm, swing.moments.setup);
   const view = result.view === 'front' || result.view === 'side';
-  const kept = entry && keep(entry, result, view && pack(linesOf(swing.frames, swing.moments, result)));
+  const kept = entry && keep(entry, result, view && pack(linesOf(swing.calm, swing.moments, result)));
   layers();
   const { list, focus } = describe(result, source === 'live');
   const oldSpeed = $('speeds').hidden ? 0 : $('speeds').querySelector('[aria-pressed="true"]')?.dataset.k;
