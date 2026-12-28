@@ -3,6 +3,7 @@
 import { findMoments, measure, fillGaps, blend, splitAtCuts, turningPoints, finishedSwing, framing, SwingError } from '../js/swing.js';
 import { describe, VIEWS } from '../js/advice.js';
 import { trend } from '../js/history.js';
+import { PROS, makePro, proPose, standing } from '../js/pros.js';
 
 const out = document.getElementById('out');
 let failed = 0;
@@ -240,6 +241,33 @@ test('trends need 6 swings, ignore small changes and know which way is good', ()
   same(trend('tempo', [3, 3, 3, 3, 3, 4, 4, 4, 4, 4], [2.5, 4.5]).word, 'good', 'both fine');
   same(trend('tempo', [2, 2, 2, 2, 2, 3, 3, 3, 3, 3], [2.5, 4.5]).word, 'reached', 'low to good');
   same(trend('tempo', [1, 2, 2, 2, 3, 3, 3], [2.5, 4.5]).before, 2, 'equal halves');
+});
+
+const JOINTS = [7, 8, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
+const gap = (p, q) => Math.max(...JOINTS.map((j) => Math.hypot(p[j].x - q[j].x, p[j].y - q[j].y)));
+for (const sideOn of [false, true]) test(`a pro's lines land on the same swing, ${sideOn ? 'side' : 'front'} view`, () => {
+  const { f, m, r } = read({ fps: 120, noise: 0, sideOn }), pro = makePro({ club: 'iron' }, f, m), place = standing(f, m.setup);
+  for (const i of [m.setup, (m.setup + m.top) >> 1, m.top, m.impact, m.finish]) near(gap(proPose(pro, { frames: f, moments: m }, r, place, f[i].t), f[i].p), 0, 0.015, `frame ${i}`);
+});
+test('a pro is resized, moved, mirrored and retimed to fit the golfer', () => {
+  const a = read({ fps: 120, noise: 0 }), pro = makePro({ club: 'iron' }, a.f, a.m);
+  // The same swing by a left-hander who looks smaller, stands elsewhere, and is filmed at a third of the speed.
+  const f = a.f.map(({ t, p }) => ({ t: t * 3, p: p.map((q) => ({ x: 0.9 - q.x * 0.6, y: 0.2 + q.y * 0.6, v: q.v })) }));
+  // A mirrored picture shows the left side where the right was.
+  for (const frame of f) for (const j of [7, 11, 13, 15, 23, 25, 27]) [frame.p[j], frame.p[j + 1]] = [frame.p[j + 1], frame.p[j]];
+  const m = findMoments(f), r = measure(f, m), place = standing(f, m.setup);
+  same(r.leadIsLeft, false, 'left-handed');
+  for (const k of ['setup', 'top', 'impact']) {
+    const got = proPose(pro, { frames: f, moments: m }, r, place, f[m[k]].t), hand = f[m[k]].p[15];
+    near(Math.hypot(got[15].x - hand.x, got[15].y - hand.y), 0, 0.02, `hands at ${k}`);
+  }
+});
+test('every pro swing is complete and has every number its view shows', () => {
+  same(PROS.length, 4, 'swings'); same(new Set(PROS.map((p) => p.id)).size, 4, 'ids');
+  for (const p of PROS) {
+    same(p.frames.length, 77, p.id); same(p.frames.every((q) => q.length === 28 && q.every(Number.isFinite)), true, p.id);
+    for (const k of VIEWS[p.view].metrics) same(Number.isFinite(p.values[k]), true, `${p.id} ${k}`);
+  }
 });
 
 document.title = failed ? `${failed} failed` : 'all passed';

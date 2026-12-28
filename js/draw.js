@@ -34,6 +34,25 @@ export function setupLines(ctx, start, h) {
   ctx.setLineDash([]);
 }
 
+// Plain rings for the heads, for when there's no picture to see them in.
+export function head(ctx, p, r, h, color = '#ffffff') {
+  const q = headOf(p);
+  ctx.strokeStyle = color; ctx.lineWidth = h * 0.005;
+  ctx.beginPath(); ctx.arc(q.x * h, q.y * h, r * h, 0, Math.PI * 2); ctx.stroke();
+}
+
+// A pro's body: one wide soft line, so it can't be mistaken for the golfer's own.
+export const PRO_COLOR = '#b79bff';
+export function ghost(ctx, p, r, h) {
+  const q = headOf(p);
+  ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.beginPath();
+  for (const [a, b] of [...TRUNK, ...LEFT, ...RIGHT]) { ctx.moveTo(p[a].x * h, p[a].y * h); ctx.lineTo(p[b].x * h, p[b].y * h); }
+  ctx.moveTo((q.x + r) * h, q.y * h); ctx.arc(q.x * h, q.y * h, r * h, 0, Math.PI * 2);
+  ctx.globalAlpha = 0.8; ctx.strokeStyle = PRO_COLOR; ctx.lineWidth = h * 0.011; ctx.stroke();
+  ctx.globalAlpha = 1;
+}
+
 // A dashed ring where the head started and a solid ring where it is now.
 export function headRings(ctx, start, now, shoulders, h) {
   ctx.lineWidth = h * 0.0035; ctx.strokeStyle = '#ffffff';

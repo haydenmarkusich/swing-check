@@ -1,10 +1,11 @@
 import { trackSwing, loadTracker } from './pose.js';
 import { MOMENTS, CLUBS, measure, indexAt, blend } from './swing.js';
 import { recordSwing } from './live.js';
-import { skeleton, headRings, setupLines } from './draw.js';
+import { skeleton, headRings, setupLines, head, ghost } from './draw.js';
 import { describe, PROBLEMS, LIVE, METRICS } from './advice.js';
 import { keep, usual } from './history.js';
 import { drawProgress } from './progress.js';
+import { PROS, proPose, standing } from './pros.js';
 
 const $ = (id) => document.getElementById(id);
 const video = $('video'), draw = $('draw'), seek = $('seek');
@@ -15,6 +16,9 @@ let url = null, file = null, clip = null, swing = null, result = null, job = nul
 let source = 'upload'; // 'upload', 'example' or 'live'
 let entry = null;      // this swing's id in the progress history
 let planned = 0;       // for a live recording: how many seconds at the end hold the swing
+let bare = false;      // only the lines, on black
+let rival = '';        // the pro swing to compare with. Both choices stay on for the next swing.
+let place = null;      // where this golfer stands and how big they are, to fit the pro's lines to them
 
 function el(tag, props = {}, ...kids) {
   const node = Object.assign(document.createElement(tag), props);
@@ -61,8 +65,9 @@ $('toProgress').addEventListener('click', () => {
 });
 function progressButton() { $('toProgress').textContent = $('progress').hidden ? 'Progress' : 'Back'; }
 
+let shown = ''; // which pro swing an example is, so it isn't compared with itself
 // The examples go through exactly the same steps as anyone's own video.
-function example(id, path) {
+function example(id, path, pro) {
   const button = $(id), text = button.querySelector('.say'), name = text.textContent;
   button.addEventListener('click', async () => {
     button.disabled = true; text.textContent = 'Loading…';
@@ -73,11 +78,12 @@ function example(id, path) {
       text.textContent = name;
       if ($('pick').hidden || !$('record').hidden) return; // they started something else while this was loading
       open(blob, 'example');
+      shown = pro;
     } catch { text.textContent = 'Try again'; } finally { button.disabled = false; }
   });
 }
-example('example', 'example/swing.mp4');
-example('exampleSide', 'example/swing-side.mp4');
+example('example', 'example/swing.mp4', 'pro-front-iron');
+example('exampleSide', 'example/swing-side.mp4', 'pro-side-iron');
 
 function reset() {
   job?.abort();
@@ -85,9 +91,12 @@ function reset() {
   if (url) URL.revokeObjectURL(url);
   url = file = clip = swing = result = null;
   planned = 0;
+  shown = '';
   source = 'upload';
   entry = null;
   $('work').hidden = $('again').hidden = $('progress').hidden = true;
+  $('layers').hidden = $('proNote').hidden = true;
+  $('stage').classList.remove('bare');
   $('pick').hidden = false;
   progressButton();
   $('clubHome').append($('clubBox'));
@@ -357,18 +366,52 @@ function paint(t) {
   const ctx = draw.getContext('2d'), h = draw.height;
   ctx.clearRect(0, 0, draw.width, h);
   if (!swing) return;
-  const { frames, moments } = swing;
+  ctx.save();
+  if (bare) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, draw.width, h); closeUp(ctx, h); }
+  const { frames, moments } = swing, pro = rivalNow();
   if (t >= frames[0].t - 0.1 && t <= frames.at(-1).t + 0.1) {
     const i = indexAt(frames, t), j = Math.min(frames.length - 1, Math.max(0, i + (t > frames[i].t ? 1 : -1)));
     const gap = frames[j].t - frames[i].t;
     const p = i === j || !gap ? frames[i].p : blend(frames[i].p, frames[j].p, Math.min(1, Math.max(0, (t - frames[i].t) / gap)));
+    const r = place.size * 0.085;
+    if (pro) ghost(ctx, proPose(pro, swing, result, place, t), r, h);
     skeleton(ctx, p, h, result.leadIsLeft);
-    if (result.view === 'front') headRings(ctx, frames[moments.setup].p, p, result.shoulders, h);
-    if (result.view === 'side') setupLines(ctx, frames[moments.setup].p, h);
+    if (pro || (bare && result.view !== 'front')) head(ctx, p, r, h);
+    if (pro) { /* the setup marks would be too much on top of a second body */ }
+    else if (result.view === 'front') headRings(ctx, frames[moments.setup].p, p, result.shoulders, h);
+    else if (result.view === 'side') setupLines(ctx, frames[moments.setup].p, h);
   }
+  ctx.restore();
   const at = indexAt(frames, t);
   for (const b of $('moments').children) b.setAttribute('aria-pressed', String(Math.abs(moments[b.dataset.moment] - at) <= 1));
 }
+
+/* ---------- lines only, and comparing with a pro ---------- */
+
+// With no picture to line up with, the body can fill the space. The view stays put for the whole swing.
+function closeUp(ctx, h) {
+  const { left, right, top, bottom } = place.box;
+  const zoom = Math.min(2.5, draw.width / ((right - left) * h), 1 / (bottom - top));
+  ctx.translate(draw.width / 2, h / 2);
+  ctx.scale(zoom, zoom);
+  ctx.translate(-(left + right) / 2 * h, -(top + bottom) / 2 * h);
+}
+
+const rivals = () => PROS.filter((p) => p.view === result.view && p.id !== shown);
+const rivalNow = () => rivals().find((p) => p.id === rival) ?? null;
+
+function layers() {
+  const list = rivals(), pro = rivalNow();
+  $('layers').hidden = false;
+  $('bare').setAttribute('aria-pressed', String(bare));
+  $('stage').classList.toggle('bare', bare);
+  $('pro').hidden = !list.length;
+  $('pro').replaceChildren(new Option(pro ? 'Stop comparing' : 'Compare with a pro', ''), ...list.map((p) => new Option(p.label, p.id)));
+  $('pro').value = pro?.id ?? '';
+  $('proNote').hidden = !pro;
+}
+$('bare').addEventListener('click', () => { bare = !bare; layers(); paint(video.currentTime); });
+$('pro').addEventListener('change', () => { rival = $('pro').value; showResults(); paint(video.currentTime); });
 
 /* ---------- results ---------- */
 
@@ -387,6 +430,9 @@ function scaleBar({ min, max, value, good, close }) {
 }
 
 function showResults() {
+  place = standing(swing.frames, swing.moments.setup);
+  layers();
+  const pro = rivalNow();
   const kept = entry && keep(entry, result);
   const { list, focus } = describe(result, source === 'live');
   const oldSpeed = $('speeds').hidden ? 0 : $('speeds').querySelector('[aria-pressed="true"]')?.dataset.k;
@@ -425,6 +471,7 @@ function showResults() {
       el('li', { textContent: 'The colored lines are the body points found in every frame.' }),
       el('li', { textContent: result.view === 'side' ? 'The dashed yellow lines are the body’s tilt and hip position at setup. Staying close to them means keeping your posture.' : 'The dashed ring is where the head started and the solid ring is where it is now. The gap is head movement.' }),
       el('li', { textContent: 'Setup, Top, Impact and Finish were found from how the hands move. Tap one to jump to it.' }),
+      el('li', { textContent: 'This golfer is an LPGA Tour pro. On your own swing, use Compare with a pro to see their lines over yours.' }),
       el('li', { textContent: 'Each result has a bar. The mark is this swing and the green part is the good range. Tap a result to read more.' })),
     el('button', { className: 'main', textContent: 'Check your own swing', onclick: () => $('again').click() }));
 
@@ -449,6 +496,7 @@ function showResults() {
       el('p', { textContent: m.text }),
       m.note ? el('p', { className: 'small', textContent: m.note }) : null,
       average(m),
+      pro && m.value !== '–' ? el('p', { textContent: `${pro.label}: ${METRICS[m.id].format(pro.values[m.id])}.` }) : null,
       m.value === '–' ? null : el('button', { textContent: 'Show in video', onclick: () => { jump(where[m.moment]); $('viewer').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } })))));
 
   const key = el('p', { className: 'small key' }, el('span', { className: 'good-key', textContent: 'Good range' }), el('span', { className: 'lead-key', textContent: 'Lead arm and leg' }), el('span', { className: 'trail-key', textContent: 'Trail arm and leg' }));

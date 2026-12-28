@@ -6,6 +6,7 @@ const FILES = new URL('../vendor/mediapipe/', import.meta.url).href;
 const MAX_FRAMES = 600;   // most frames tracked in one pass
 const SCAN_FRAMES = 240;  // frames used to find the swing inside a long clip
 const LONG_SIDE = 960;    // frames are shrunk to this before tracking
+const SETTLE = 3;         // extra looks at a picture after jumping to it, until the reading stops moving
 
 let loading = null;
 let clock = 0; // the tracker needs timestamps that only ever go up
@@ -82,10 +83,13 @@ async function pass(video, tracker, { from, to, step, fps, play }, report, signa
   const frames = new Array(count).fill(null);
   let done = 0, cost = 0;
 
+  const look = () => {
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    return tracker.detectForVideo(canvas, (clock += 33)).landmarks[0];
+  };
   const track = (i) => {
     const start = performance.now();
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const found = tracker.detectForVideo(canvas, (clock += 33)).landmarks[0];
+    const found = look();
     frames[i] = { t: from + (i + 0.5) * step, p: found ? found.map((q) => ({ x: q.x * aspect, y: q.y, v: q.visibility ?? 1 })) : null };
     done++;
     if (done % 4 === 0) report(done / count, canvas, frames[i]);
@@ -102,10 +106,15 @@ async function pass(video, tracker, { from, to, step, fps, play }, report, signa
       if (i < count && !frames[i] && from + (i + 0.5) * step < time + 1 / fps) track(i);
     });
   }
+  let last = -1;
   for (let i = 0; i < count; i++) {
     signal.throwIfAborted();
     if (frames[i]) continue;
     await seek(video, from + (i + 0.5) * step);
+    // The tracker leans on the picture before. After a jump that was a different part of the
+    // swing, so let it settle on this one first.
+    if (i !== last + 1 || i === 0) for (let k = 0; k < SETTLE; k++) look();
+    last = i;
     track(i);
   }
   return frames;

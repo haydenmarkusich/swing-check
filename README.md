@@ -18,6 +18,14 @@ The ranges are starting points based on common coaching advice. They are all in 
 
 **Try it:** [haydenmarkusich.github.io/swing-check](https://haydenmarkusich.github.io/swing-check/). Tap the front or side view example to watch it check a swing.
 
+## Lines only, and comparing with a pro
+
+After a check, "Lines only" hides the video and shows the body lines on black. "Compare with a pro" puts a real LPGA pro's lines behind yours. They're fitted to your body size and feet position, mirrored if you're left-handed, and timed to your setup, top, impact and finish. Each result then also shows the pro's number. There are iron and driver swings from the front and side.
+
+To add a pro swing, open `/tests/make-pro.html`, pick a video, and paste the line it makes into `js/pro-data.js`. Only use videos whose license allows it, and slow motion works best: at normal speed the hands blur and can't be followed well enough to be a guide.
+
+Height isn't asked for because it wouldn't change anything: every number is an angle, a ratio, or a share of the golfer's own body.
+
 ## Live recording
 
 Tap Record live and lean the phone where it can see you from the front. It says when you're in frame, beeps when it's ready, stops by itself after a full swing, and plays the swing back in slow motion with the results. "Stop and check" ends it by hand. Tempo from a live recording is rougher than from an uploaded slow-motion video.
@@ -47,6 +55,8 @@ Everything runs in the browser and no video is uploaded. The MediaPipe library s
 - `js/advice.js`: the words and drills for each result
 - `js/history.js`: saves past results in the browser and works out trends
 - `js/progress.js`: the progress charts and table
+- `js/pros.js`: fits a pro's lines over the golfer's
+- `js/pro-data.js`: the pro's body points. from the same video as the examples (CC0)
 - `js/app.js`: the screens
 - `example/`: the example swing and angle photos, by Hut2026 on [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Suvichaya_Vinijchaitham_Golf_Swing_Slow_Mo_2026.webm), public domain (CC0)
 - `tests/`: open `/tests/` in the browser to run them
@@ -55,6 +65,7 @@ Everything runs in the browser and no video is uploaded. The MediaPipe library s
 ## Known limits
 
 - The club and ball aren't tracked, so the app can't tell which club you're using. You choose it.
+- The pro comparison is only as good as the camera angle. Filming from a slightly different spot shifts the lines.
 - It's made for full swings, not putts, chips or pitches.
 - At the top of the swing the lead shoulder turns under the chin, so the arms can be drawn wrong there. That's why the lead arm is measured earlier.
 - Slow-motion clips need to be slowed for the whole swing. If the speed changes partway through, tempo will be wrong.

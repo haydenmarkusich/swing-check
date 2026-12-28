@@ -21,6 +21,8 @@
 <link rel="modulepreload" href="js/advice.js">
 <link rel="modulepreload" href="js/history.js">
 <link rel="modulepreload" href="js/progress.js">
+<link rel="modulepreload" href="js/pros.js">
+<link rel="modulepreload" href="js/pro-data.js">
 <link rel="modulepreload" href="vendor/mediapipe/vision_bundle.js">
 </head>
 <body>
@@ -98,7 +100,7 @@
           <li><b>Uploading? Use slow motion</b>It gives a better tempo reading. Keep the whole swing inside the slowed-down part.</li>
         </ul>
       </div>
-      <p class="small">Example photos and video: Hut2026 on Wikimedia Commons, public domain (CC0).</p>
+      <p class="small">Example photos and video, and the pro’s lines: Hut2026 on Wikimedia Commons, public domain (CC0). The pro isn’t connected with this app.</p>
     </section>
   </div>
 
@@ -125,6 +127,11 @@
           <button id="next" class="icon" aria-label="Forward one frame"><svg><use href="#i-next"/></svg></button>
           <div id="speeds" class="segmented" role="group" aria-label="Playback speed" hidden></div>
         </div>
+        <div id="layers" hidden>
+          <button id="bare" aria-pressed="false">Lines only</button>
+          <select id="pro" aria-label="Compare with a pro"></select>
+        </div>
+        <p id="proNote" class="small" hidden>Purple is the pro, fitted to your size and timed to your swing. It’s a guide, not a target: bodies, clubs and camera angles differ.</p>
       </div>
     </div>
 

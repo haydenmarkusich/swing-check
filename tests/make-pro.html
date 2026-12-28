@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Add a pro swing</title>
+<!-- Makes an entry for js/pro-data.js from a video. Only use videos whose license allows it, and credit them in README.md. -->
+<body style="font: 1rem system-ui; max-width: 40rem; margin: 2rem auto; padding: 0 1rem">
+<h1>Add a pro swing</h1>
+<form>
+  <p><label>Video <input type="file" name="file" accept="video/*" required></label></p>
+  <p><label>From second <input name="from" type="number" step="any" value="0"></label> <label>to second <input name="to" type="number" step="any"></label></p>
+  <p><label>Id <input name="id" required></label> <label>Name <input name="name" value="LPGA pro" required></label></p>
+  <p><label>Club <select name="club"><option>iron<option>driver<option>wood<option>wedge</select></label> <button>Track it</button></p>
+</form>
+<p id="say" role="status"></p>
+<textarea id="out" rows="12" style="width: 100%" readonly aria-label="Result"></textarea>
+<video muted playsinline style="width: 100%"></video>
+<script type="module">
+import { trackSwing } from '../js/pose.js';
+import { makePro } from '../js/pros.js';
+const say = document.getElementById('say'), video = document.querySelector('video');
+document.querySelector('form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(e.target));
+  try {
+    video.src = URL.createObjectURL(f.file);
+    await new Promise((done, fail) => { video.onloadeddata = done; video.onerror = () => fail(new Error('This browser can’t play that video.')); });
+    const { frames, moments } = await trackSwing(video, { from: +f.from, to: +f.to || video.duration }, (stage, share) => { say.textContent = `${stage} ${Math.round(share * 100)}%`; }, new AbortController().signal);
+    document.getElementById('out').value = JSON.stringify(makePro({ id: f.id, name: f.name, club: f.club }, frames, moments)) + ',';
+    say.textContent = 'Done. Paste this line into js/pro-data.js.';
+  } catch (err) { say.textContent = err.code ?? err.message; }
+});
+</script>
