@@ -1,7 +1,8 @@
 // Keeps the numbers and body lines from past swings in this browser. No video is stored.
 import { CLUBS } from './swing.js';
-import { METRICS, VIEWS } from './advice.js';
+import { METRICS, VIEWS, SHOTS } from './advice.js';
 import { isPacked } from './lines.js';
+import { goal, keepGoal } from './goal.js';
 
 const KEY = 'swings', MOST = 1000;
 const WITH_LINES = 300; // the newest swings that also keep their lines, about 1.3 MB of the 5 MB browsers allow
@@ -16,6 +17,7 @@ function clean(e) {
   if (!Object.keys(values).length) return null;
   const entry = { id: e.id.slice(0, 200), at: at.toISOString(), club: Object.hasOwn(CLUBS, e.club) ? e.club : '', view: e.view, values };
   if (isPacked(e.lines)) entry.lines = e.lines;
+  if (Object.hasOwn(SHOTS, e.shot)) entry.shot = e.shot;
   return entry;
 }
 
@@ -47,19 +49,23 @@ export function keep(id, result, lines) {
     if (m && Number.isFinite(m.value) && !['angle', 'unsure'].includes(m.grade)) values[k] = m.value;
   }
   const list = all(), old = list.find((e) => e.id === id);
-  const entry = clean({ id, at: old?.at ?? new Date().toISOString(), club: result.club ?? '', view: result.view, values, lines });
+  const entry = clean({ id, at: old?.at ?? new Date().toISOString(), club: result.club ?? '', view: result.view, values, lines, shot: old?.shot });
   if (!entry) return false;
   return write([...list.filter((e) => e.id !== id), entry]);
 }
+// How the ball flew: a key of SHOTS, or nothing to clear it.
+export const setShot = (id, shot) => write(all().map((e) => (e.id === id ? { ...e, shot } : e)));
+export const shotOf = (id) => all().find((e) => e.id === id)?.shot;
 export const remove = (id) => write(all().filter((e) => e.id !== id));
 export const removeAll = () => write([]);
 
-export const backup = () => JSON.stringify({ app: 'swing-check', version: 1, swings: all() }, null, 1);
+export const backup = () => JSON.stringify({ app: 'swing-check', version: 1, swings: all(), goal: goal() }, null, 1);
 // Adds the swings from a backup to the ones already here. Returns how many are new, or -1 if it isn't a backup.
 export function restore(text) {
   let data;
   try { data = JSON.parse(text); } catch { return -1; }
   if (data?.app !== 'swing-check' || !Array.isArray(data.swings)) return -1;
+  if (!goal()) keepGoal(data.goal);
   const before = all();
   return write([...data.swings, ...before]) ? all().length - before.length : -1;
 }

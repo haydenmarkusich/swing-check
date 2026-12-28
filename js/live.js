@@ -8,7 +8,7 @@ const WATCH = 6;       // seconds of movement kept for spotting a swing
 const RESTART = 20;    // start a fresh recording after this long without a swing
 const MANUAL = 12;     // seconds checked when recording is stopped by hand
 
-const TYPES = ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1.42E01F', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+export const TYPES = ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1.42E01F', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
 
 function startRecorder(stream) {
   const mimeType = TYPES.find((t) => MediaRecorder.isTypeSupported(t));
@@ -34,15 +34,10 @@ const nextFrame = (video) => new Promise((resolve) => {
   if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(go); else requestAnimationFrame(go);
 });
 
-// facing: 'environment' (back camera) or 'user' (front camera).
-// onStatus gets 'loading', 'swing' or one of the framing() answers.
-// Aborting `cancel` throws. Aborting `stop` ends the recording and returns what there is.
-// Returns { blob, last }: the clip, and how many seconds at its end hold the swing. It counts from
-// the end because a busy phone can start recording late, but always stops when it's told to.
-export async function recordSwing({ video, canvas, facing, onStatus, cancel, stop }) {
-  onStatus('loading');
+// facing: 'environment' (back camera) or 'user' (front camera). Returns { stream, close }.
+export async function openCamera(facing) {
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw Object.assign(new Error('camera'), { code: 'no-camera' });
-  let stream, lock, recorder;
+  let stream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({
       audio: false,
@@ -51,11 +46,21 @@ export async function recordSwing({ video, canvas, facing, onStatus, cancel, sto
   } catch (e) {
     throw Object.assign(e, { code: e.name === 'NotAllowedError' ? 'camera-blocked' : e.name === 'NotReadableError' ? 'camera-busy' : 'no-camera' });
   }
+  const lock = await navigator.wakeLock?.request('screen').catch(() => null); // keep the screen on
+  return { stream, close() { lock?.release().catch(() => {}); for (const track of stream.getTracks()) track.stop(); } };
+}
+
+// Records one swing from an open camera. onStatus gets 'loading', 'swing' or one of the framing() answers.
+// Aborting `cancel` throws. Aborting `stop` ends the recording and returns what there is.
+// Returns { blob, last }: the clip, and how many seconds at its end hold the swing. It counts from
+// the end because a busy phone can start recording late, but always stops when it's told to.
+export async function recordSwing({ stream, video, canvas, onStatus, cancel, stop }) {
+  onStatus('loading');
+  let recorder;
   try {
     cancel.throwIfAborted();
-    video.srcObject = stream;
+    if (video.srcObject !== stream) video.srcObject = stream;
     await video.play();
-    lock = await navigator.wakeLock?.request('screen').catch(() => null); // keep the screen on
     const tracker = await loadTracker();
     cancel.throwIfAborted();
 
@@ -107,9 +112,6 @@ export async function recordSwing({ video, canvas, facing, onStatus, cancel, sto
     }
   } finally {
     recorder?.stop();
-    lock?.release().catch(() => {});
-    for (const track of stream.getTracks()) track.stop();
-    video.srcObject = null;
     canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
   }
 }

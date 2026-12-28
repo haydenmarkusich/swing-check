@@ -30,7 +30,23 @@ Height isn't asked for because it wouldn't change anything: every number is an a
 
 ## Live recording
 
-Tap Record live and lean the phone where it can see you from the front. It says when you're in frame, beeps when it's ready, stops by itself after a full swing, and plays the swing back in slow motion with the results. "Stop and check" ends it by hand. Tempo from a live recording is rougher than from an uploaded slow-motion video.
+Tap Record one swing and lean the phone where it can see you from the front or side. It says when you're in frame, beeps when it's ready, stops by itself after a full swing, and plays the swing back in slow motion with the results. "Stop and check" ends it by hand. Tempo from a live recording is rougher than from an uploaded slow-motion video.
+
+## Practice session
+
+Tap Practice session, set the phone down, and hit balls. It records and checks each swing, then gets ready for the next. The last result stays on screen, and you can mark the shot as good, left, right or a mishit. "End session" shows your averages and every swing. The newest 20 videos can be watched until the page is closed or a new swing is started. They're never saved unless you save them.
+
+Results are read out loud in a session. The speaker button turns that off. Only voices built into the device are used, because some browsers send the text to a server for other voices.
+
+## Consistency, good shots and goals
+
+- **Consistency** scores how alike your last swings with one club measured, out of 100. It needs 5 swings.
+- **Your good shots** compares the swings you marked good with the rest, and only calls something different when the gap is big and steady. It needs 5 of each with one club.
+- **Practice goal** tracks one measurement for 1 or 2 weeks and gives you a drill for it. Set it in Progress or from a result.
+
+## Saving the video
+
+"Save video with lines" on a result makes a video of the swing with the lines drawn on it. It's made in the browser by playing the swing once, so it takes about as long as the clip. Browsers that can't record video say so.
 
 ## Run it on a computer
 
@@ -42,7 +58,7 @@ From the front, face the golfer's chest. From the side, stand behind the hands a
 
 ## Progress
 
-Every swing you check is added to Progress, with a chart for each measurement. The numbers and body lines are kept in the browser's local storage, and no video. The newest 300 swings keep their lines (about 4 KB each). Swings checked before lines were saved only have numbers. Checking the same video again adds the lines. "Save a backup" writes them to a file, and "Load a backup" adds them on another device.
+Every swing you check is added to Progress, with a chart for each measurement. The numbers and body lines are kept in the browser's local storage, and no video. The newest 300 swings keep their lines (about 4 KB each). Swings checked before lines were saved only have numbers. Checking the same video again adds the lines. "Save a backup" writes them to a file with your shot marks and goal, and "Load a backup" adds them on another device.
 
 ## Privacy
 
@@ -53,6 +69,12 @@ Everything runs in the browser and no video is uploaded. The MediaPipe library s
 - `js/swing.js`: finds the swing and measures it. No browser code.
 - `js/pose.js`: reads the video and tracks the body
 - `js/live.js`: records from the camera and notices when a swing has finished
+- `js/session.js`: the practice session and its summary
+- `js/voice.js`: reads results out loud
+- `js/share.js`: makes the video with the lines on it
+- `js/insights.js`: consistency, good shots and goal progress. No browser code
+- `js/goal.js`: the practice goal
+- `js/dom.js`, `js/save.js`: small helpers for page elements and saving files
 - `js/steady.js`: takes the twitching out of the drawn lines. Measurements use the original readings
 - `js/draw.js`: draws the body lines and head rings
 - `js/advice.js`: the words and drills for each result

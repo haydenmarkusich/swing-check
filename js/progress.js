@@ -1,8 +1,12 @@
 // The progress screen: one small chart per measurement, and a table of every swing.
 import { CLUBS } from './swing.js';
-import { METRICS, VIEWS, clubName, dayTime } from './advice.js';
+import { METRICS, VIEWS, SHOTS, clubName, dayTime } from './advice.js';
 import * as history from './history.js';
 import { compareTwo } from './compare.js';
+import { consistency, goodShots, ENOUGH } from './insights.js';
+import { goalCard } from './goal.js';
+import { giveFile } from './save.js';
+import { el } from './dom.js';
 
 const SHOWN = 30; // most recent swings on a chart
 const WORDS = { reached: 'Now in the good range', good: 'Staying in the good range', better: 'Getting closer to the good range', worse: 'Moving away from the good range', steady: 'About the same as before' };
@@ -14,11 +18,6 @@ const svg = (tag, attrs, ...kids) => {
   n.append(...kids);
   return n;
 };
-function el(tag, props = {}, ...kids) {
-  const n = Object.assign(document.createElement(tag), props);
-  n.append(...kids.filter((k) => k != null && k !== false));
-  return n;
-}
 const day = (at) => new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
 const W = 320, H = 116, PAD = { left: 8, right: 8, top: 10, bottom: 10 };
@@ -126,20 +125,23 @@ export function drawProgress(box, { start }) {
   pickClub.value = club;
   pickClub.setAttribute('aria-label', 'Club');
 
+  // These only make sense for one club, so with all clubs showing they use the newest swing's.
+  const oneClub = club === 'all' ? inView.at(-1).club : club, alike = inView.filter((e) => e.club === oneClub);
+
   const keys = VIEWS[view].metrics;
   const table = el('table', {},
-    el('thead', {}, el('tr', {}, ...['When', 'Club', ...keys.map((k) => METRICS[k].name), ''].map((t) => el('th', { textContent: t, scope: 'col' })))),
+    el('thead', {}, el('tr', {}, ...['When', 'Club', 'Shot', ...keys.map((k) => METRICS[k].name), ''].map((t) => el('th', { textContent: t, scope: 'col' })))),
     el('tbody', {}, ...[...chosen].reverse().map((e) => {
       const drop = el('button', { textContent: 'Delete', onclick: () => { if (confirm(`Delete the swing from ${dayTime(e.at)}?`)) { history.remove(e.id); again(); } } });
       drop.setAttribute('aria-label', `Delete the swing from ${dayTime(e.at)}`);
-      return el('tr', {}, el('td', { textContent: dayTime(e.at) }), el('td', { textContent: clubName(e.club) }),
+      return el('tr', {}, el('td', { textContent: dayTime(e.at) }), el('td', { textContent: clubName(e.club) }), el('td', { textContent: SHOTS[e.shot] ?? '–' }),
         ...keys.map((k) => el('td', { textContent: k in e.values ? METRICS[k].format(e.values[k]) : '–' })), el('td', {}, drop));
     })));
 
-  box.replaceChildren(...[head, said,
+  box.replaceChildren(...[head, said, goalCard(swings, again),
     el('p', { className: 'lead', textContent: `${chosen.length} ${chosen.length === 1 ? 'swing' : 'swings'}${club === 'all' ? '' : `, ${clubName(club).toLowerCase()}`}. The shaded part of each chart is the good range, and the newest swing is on the right.` }),
     el('div', { className: 'filters' }, pickView, el('div', { className: 'club' }, pickClub)),
-    el('div', { className: 'charts' }, ...keys.map((k) => card(k, chosen, club)).filter(Boolean)),
+    el('div', { className: 'charts' }, consistencyCard(alike, view, oneClub), shotsCard(alike, view, oneClub), ...keys.map((k) => card(k, chosen, club)).filter(Boolean)),
     chosen.length < 6 && el('p', { className: 'small', textContent: 'After 6 swings, each chart also says which way you’re heading.' }),
     compareTwo(chosen, view),
     el('details', { className: 'extra' }, el('summary', { textContent: 'Every swing' }), el('div', { className: 'scroll' }, table)),
@@ -150,13 +152,24 @@ export function drawProgress(box, { start }) {
   ].filter(Boolean));
 }
 
-async function saveBackup() {
-  const name = `swing-check-${new Date().toISOString().slice(0, 10)}.json`;
-  const file = new File([history.backup()], name, { type: 'application/json' });
-  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
-    try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; }
-  }
-  const url = URL.createObjectURL(file);
-  el('a', { href: url, download: name }).click();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
+const saveBackup = () => giveFile(new File([history.backup()], `swing-check-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' }));
+
+// How repeatable the swing is, for one club.
+function consistencyCard(swings, view, club) {
+  const c = consistency(swings, view);
+  return el('section', { className: 'chart' },
+    el('div', { className: 'chart-top' }, el('h3', { textContent: 'Consistency' }), c && el('span', { className: 'value', textContent: `${c.score} of 100` })),
+    el('p', { className: 'small', textContent: c ? `Last ${c.count} swings, ${clubName(club).toLowerCase()}` : `Needs ${ENOUGH} swings with one club. You have ${swings.length} with ${club ? clubName(club).toLowerCase() : 'no club chosen'}.` }),
+    c && el('p', { className: 'move' }, el('b', { textContent: `${c.word}. ` }),
+      `${c.before == null ? '' : Math.abs(c.score - c.before) < 10 ? `About the same as the 10 before (${c.before}). ` : `${c.score > c.before ? 'Up' : 'Down'} from ${c.before} for the 10 before. `}${c.loosest ? `${METRICS[c.loosest].name} changes the most. ` : ''}100 means your swings measured almost the same.`));
+}
+
+// What the golfer does differently on their good shots, for one club.
+function shotsCard(swings, view, club) {
+  const { good, other, enough, found } = goodShots(swings, view), name = club ? ` with ${clubName(club).toLowerCase()}` : '';
+  return el('section', { className: 'chart' }, el('h3', { textContent: 'Your good shots' }),
+    ...(!enough ? [el('p', { className: 'small', textContent: `Mark how each shot went, and this shows what’s different about your good ones. It needs ${ENOUGH} good and ${ENOUGH} others${name}. So far: ${good} good, ${other} others.` })]
+      : [el('p', { className: 'small', textContent: `${good} good shots and ${other} others${name}` }),
+        ...(found.length ? found.map((f) => el('p', { className: 'move' }, el('b', { textContent: `${METRICS[f.key].name}: ` }), `${METRICS[f.key].format(f.good)} on good shots, ${METRICS[f.key].format(f.other)} on the others.`))
+          : [el('p', { className: 'move', textContent: 'No clear difference in these numbers yet. That can also mean the cause is something the app doesn’t measure, such as the clubface.' })])]));
 }

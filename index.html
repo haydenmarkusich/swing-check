@@ -25,6 +25,13 @@
 <link rel="modulepreload" href="js/lines.js">
 <link rel="modulepreload" href="js/pro-data.js">
 <link rel="modulepreload" href="js/compare.js">
+<link rel="modulepreload" href="js/dom.js">
+<link rel="modulepreload" href="js/save.js">
+<link rel="modulepreload" href="js/voice.js">
+<link rel="modulepreload" href="js/insights.js">
+<link rel="modulepreload" href="js/goal.js">
+<link rel="modulepreload" href="js/session.js">
+<link rel="modulepreload" href="js/share.js">
 <link rel="modulepreload" href="vendor/mediapipe/vision_bundle.js">
 </head>
 <body>
@@ -36,6 +43,9 @@
   <symbol id="i-record" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4.5" fill="currentColor"/></symbol>
   <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V5m0 0L7.5 9.5M12 5l4.5 4.5M5 15v4h14v-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-flip" viewBox="0 0 24 24"><path d="M4 11a8 8 0 0 1 13.7-4.7L20 8.5M20 4v4.5h-4.5M20 13a8 8 0 0 1-13.7 4.7L4 15.5M4 20v-4.5h4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-session" viewBox="0 0 24 24"><path d="M17 3.5 20.5 7 17 10.5M3.5 11V9.5A2.5 2.5 0 0 1 6 7h14M7 20.5 3.5 17 7 13.5M20.5 13v1.5A2.5 2.5 0 0 1 18 17H4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-voice" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-quiet" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
 
 <header>
@@ -58,12 +68,15 @@
         </div>
       </div>
       <div class="actions">
-        <button id="live" class="main" disabled><svg><use href="#i-record"/></svg>Record live</button>
+        <button id="live" class="main" disabled><svg><use href="#i-record"/></svg>Record one swing</button>
+        <button id="practice" disabled><svg><use href="#i-session"/></svg>Practice session</button>
         <label class="button" for="file"><svg><use href="#i-upload"/></svg>Upload a video</label>
         <input id="file" type="file" accept="video/*">
       </div>
       <p id="loadProblem" class="notice" role="alert" hidden>Swing Check didn’t load completely, probably because of a weak connection. <a href="">Reload the page</a></p>
       <p id="startProblem" class="notice" role="alert" hidden></p>
+      <p class="small">In a practice session, set the phone down once. It checks swing after swing and tells you out loud how each one went.</p>
+      <p id="goalLine" class="notice" hidden></p>
       <p class="small">Videos stay on this device. Nothing is sent anywhere.</p>
     </section>
 
@@ -154,6 +167,7 @@
     </div>
   </div>
 
+  <section id="session" hidden></section>
   <section id="progress" hidden></section>
 </main>
 
@@ -161,12 +175,17 @@
   <div id="cameraBox">
     <video id="camera" playsinline muted></video>
     <canvas id="cameraDraw" aria-hidden="true"></canvas>
+    <video id="replay" playsinline muted preload="auto" hidden></video>
   </div>
   <div id="liveStatus" role="status"><b id="liveTitle"></b><span id="liveHelp"></span></div>
+  <div id="liveLast" hidden></div>
   <div class="camera-bar">
     <button id="liveCancel">Cancel</button>
     <button id="liveStop">Stop and check</button>
-    <button id="liveFlip" class="icon" aria-label="Switch camera"><svg><use href="#i-flip"/></svg></button>
+    <div class="camera-side">
+      <button id="liveVoice" class="icon" aria-label="Read results out loud"><svg><use href="#i-voice"/></svg></button>
+      <button id="liveFlip" class="icon" aria-label="Switch camera"><svg><use href="#i-flip"/></svg></button>
+    </div>
   </div>
 </section>
 <noscript>Swing Check needs JavaScript.</noscript>

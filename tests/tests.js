@@ -1,7 +1,8 @@
 // Draws made-up swings with known tempo, head movement, sway and arm bend, then checks
 // that the analysis reads the same numbers back.
 import { findMoments, measure, fillGaps, blend, splitAtCuts, turningPoints, finishedSwing, framing, SwingError } from '../js/swing.js';
-import { describe, VIEWS } from '../js/advice.js';
+import { describe, spoken, drillFor, METRICS, VIEWS } from '../js/advice.js';
+import { consistency, goodShots, goalProgress, inRange } from '../js/insights.js';
 import { steady, follow } from '../js/steady.js';
 import { trend } from '../js/history.js';
 import { PROS, makePro, fitted, standing, linesOf, pack, unpack, isPacked } from '../js/lines.js';
@@ -322,6 +323,32 @@ test('the live preview is calmer at rest, keeps up with a swing, and drops a los
   near(away(run(truth), truth, HANDS, m.setup, m.finish), 0, 0.03, 'lag');
   const go = follow(), p = truth[0].p;
   go(p, 1); same(go(null, 1.05) !== null, true, 'one missed frame'); same(go(null, 1.3), null, 'gone'); same(go(p, 1.4), p, 'back again');
+});
+
+const past = (n, make) => Array.from({ length: n }, (_, i) => ({ id: `${i}`, at: new Date(2026, 0, 1, i).toISOString(), club: 'iron', view: 'front', ...make(i) }));
+test('consistency is high for matching swings, low for scattered ones, and names what varies', () => {
+  const rows = (n, wobble) => past(n, (i) => ({ values: { tempo: 3 + (i % 2) * 0.1, stance: 1.2, head: 12 + (i % 2) * wobble, sway: 5, arm: 160 } }));
+  same(consistency(rows(4, 1), 'front'), null, 'too few');
+  const tight = consistency(rows(10, 1), 'front'), loose = consistency(rows(10, 30), 'front');
+  same(tight.score, 100, 'tight'); same(tight.loosest, null, 'nothing varies'); same(loose.score, 80, 'one of five all over'); same(loose.loosest, 'head', 'loosest');
+  same(consistency([...rows(10, 30), ...rows(10, 1)], 'front').before, 80, 'the ten before');
+});
+test('good shots are only called different when the gap is big and steady', () => {
+  const marked = (gap, noise) => past(24, (i) => ({ shot: i % 2 ? 'good' : ['left', 'right', 'mishit'][i % 3], values: { tempo: 3, head: 20 - (i % 2 ? gap : 0) + ((i * 7) % 5 - 2) * noise } }));
+  const found = goodShots(marked(10, 1), 'front'); same(found.found.length, 1, 'found'); same(found.found[0].key, 'head', 'what'); near(found.found[0].other - found.found[0].good, 10, 1, 'by how much');
+  same(goodShots(marked(2, 1), 'front').found.length, 0, 'too small'); same(goodShots(marked(6, 9), 'front').found.length, 0, 'could be luck');
+  same(goodShots(marked(10, 1).slice(0, 8), 'front').enough, false, 'too few');
+});
+test('a goal counts swings since it was set, against the good range', () => {
+  const list = past(20, (i) => ({ values: { head: i < 10 ? 30 : 15 } })), p = goalProgress({ metric: 'head', since: list[10].at }, list);
+  same(p.swings, 10, 'swings'); same(p.hits, 10, 'hits'); same(p.before, 30, 'before'); same(p.now, 15, 'now');
+  same(inRange('head', 20.4, 'iron'), true, 'rounds like the screen'); same(inRange('stance', 1.2, ''), null, 'no club');
+  for (const k of Object.keys(METRICS)) for (const v of [0, 1000, undefined]) same(drillFor(k, v, METRICS[k].good('iron')).length, 2, `drill for ${k}`);
+});
+test('results read well out loud', () => {
+  const { r } = read({ head: 0.4 }), told = describe(r, true), text = spoken(told, 'head');
+  same(/^Head movement \d+ percent, (good|close|needs work)\. Tempo [\d.]+ to 1\./.test(text), true, text);
+  same(/[%°×–]/.test(spoken(describe(read({ sideOn: true }).r, true)) + text), false, 'no symbols');
 });
 
 document.title = failed ? `${failed} failed` : 'all passed';

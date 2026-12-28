@@ -1,11 +1,17 @@
-import { trackSwing, loadTracker } from './pose.js';
+import { trackSwing, readRecording, clipLength, loadTracker } from './pose.js';
 import { MOMENTS, CLUBS, measure, indexAt, blend } from './swing.js';
-import { recordSwing } from './live.js';
+import { openCamera, recordSwing } from './live.js';
 import { skeleton, headRings, setupLines, head, ghost } from './draw.js';
-import { describe, PROBLEMS, LIVE, METRICS, swingLabel } from './advice.js';
-import { keep, usual, all } from './history.js';
+import { describe, spoken, summed, PROBLEMS, LIVE, METRICS, SHOTS, swingLabel } from './advice.js';
+import { keep, usual, all, setShot, shotOf } from './history.js';
 import { drawProgress } from './progress.js';
 import { PROS, fitted, standing, linesOf, pack, unpack } from './lines.js';
+import { newSession, addSwing, drawSession } from './session.js';
+import { goal, setGoal, goalLine } from './goal.js';
+import { speak, wakeVoice, voiceOn, setVoice, canSpeak } from './voice.js';
+import { videoWithLines } from './share.js';
+import { giveFile, swingFile } from './save.js';
+import { el, choice } from './dom.js';
 
 const $ = (id) => document.getElementById(id);
 const video = $('video'), draw = $('draw'), seek = $('seek');
@@ -13,19 +19,17 @@ const NAMES = { setup: 'Setup', top: 'Top', impact: 'Impact', finish: 'Finish' }
 const MAX_CLIP = 60; // seconds that can be checked at once
 
 let url = null, file = null, clip = null, swing = null, result = null, job = null;
-let source = 'upload'; // 'upload', 'example' or 'live'
+let source = 'upload'; // 'upload', 'example', 'live' or 'session'
 let entry = null;      // this swing's id in the progress history
 let planned = 0;       // for a live recording: how many seconds at the end hold the swing
 let bare = false;      // only the lines, on black
 let rival = '';        // the pro or past swing to compare with. Both choices stay on for the next swing.
 let against = null;    // that swing itself: { label, values, frames }
+let known = null;      // a swing from a practice session that's been checked already
+let made = null;       // the video with lines, once it's been made
+let session = null;    // the current or last practice session
 let place = null;      // where this golfer stands and how big they are, to fit the pro's lines to them
 
-function el(tag, props = {}, ...kids) {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...kids.filter((k) => k != null));
-  return node;
-}
 const icon = (button, name) => button.querySelector('use').setAttribute('href', `#i-${name}`);
 
 /* ---------- the club ---------- */
@@ -49,22 +53,23 @@ $('again').addEventListener('click', () => { reset(); scrollTo(0, 0); });
 
 /* ---------- the progress screen ---------- */
 
+let home = 'pick'; // the screen under the progress screen
+function show(name) {
+  for (const id of ['pick', 'work', 'session', 'progress']) $(id).hidden = id !== name;
+  if (name !== 'progress') home = name;
+  if (name === 'pick') { const line = goalLine(all()); $('goalLine').textContent = line ?? ''; $('goalLine').hidden = !line; }
+  if (name === 'progress') drawProgress($('progress'), { start: () => { reset(); scrollTo(0, 0); } });
+  if (name === 'session') drawSession($('session'), session, { watch, more: () => goLive('more'), done: () => { reset(); scrollTo(0, 0); } });
+  if (name === 'work') layout();
+  $('again').hidden = name === 'pick';
+  $('toProgress').textContent = name === 'progress' ? 'Back' : 'Progress';
+}
 $('toProgress').addEventListener('click', () => {
-  if ($('progress').hidden) {
-    video.pause();
-    $('pick').hidden = $('work').hidden = true;
-    $('progress').hidden = false;
-    drawProgress($('progress'), { start: () => { reset(); scrollTo(0, 0); } });
-  } else {
-    $('progress').hidden = true;
-    $('work').hidden = !url; $('pick').hidden = !!url;
-    if (url) layout();
-  }
-  $('again').hidden = !url && $('progress').hidden;
-  progressButton();
+  video.pause();
+  show($('progress').hidden ? 'progress' : home);
+  if (home === 'work' && $('progress').hidden && swing) showResults(); // a shot or the goal may have changed
   scrollTo(0, 0);
 });
-function progressButton() { $('toProgress').textContent = $('progress').hidden ? 'Progress' : 'Back'; }
 
 let shown = ''; // which pro swing an example is, so it isn't compared with itself
 // The examples go through exactly the same steps as anyone's own video.
@@ -93,25 +98,24 @@ function reset() {
   url = file = clip = swing = result = null;
   planned = 0;
   shown = '';
+  known = made = null;
   source = 'upload';
   entry = null;
-  $('work').hidden = $('again').hidden = $('progress').hidden = true;
   $('layers').hidden = $('proNote').hidden = true;
   $('stage').classList.remove('bare');
-  $('pick').hidden = false;
-  progressButton();
+  show('pick');
   $('clubHome').append($('clubBox'));
   $('club').value = savedClub();
   startProblem(null);
 }
 
-function open(blob, from = 'upload', last = 0) {
+function open(blob, from = 'upload', last = 0, checked = null) {
   reset();
+  known = checked;
   source = from; planned = last; file = blob;
   if (from === 'example') $('club').value = 'iron';
   url = URL.createObjectURL(blob);
-  $('pick').hidden = true;
-  $('work').hidden = $('again').hidden = false;
+  show('work');
   $('results').hidden = $('moments').hidden = $('speeds').hidden = true;
   $('trim').hidden = false;
   $('clubWork').append($('clubBox'));
@@ -119,7 +123,7 @@ function open(blob, from = 'upload', last = 0) {
   problem(null);
   $('trimText').textContent = '';
   idle();
-  if (from !== 'upload') busy('Getting ready…'); // these are checked straight away
+  if (from !== 'upload' && !known) busy('Getting ready…'); // these are checked straight away
   video.playbackRate = 1;
   video.src = url;
   video.load();
@@ -127,22 +131,9 @@ function open(blob, from = 'upload', last = 0) {
   loadTracker().catch(() => {}); // get a head start; a failure shows up when checking
 }
 
-// Fresh recordings often don't say how long they are until the end has been visited.
-async function clipLength() {
-  if (Number.isFinite(video.duration) && video.duration > 0) return video.duration;
-  await new Promise((resolve) => {
-    const timer = setTimeout(resolve, 4000);
-    const look = () => { if (Number.isFinite(video.duration) && video.duration > 0) { clearTimeout(timer); video.removeEventListener('durationchange', look); resolve(); } };
-    video.addEventListener('durationchange', look);
-    video.addEventListener('seeked', () => setTimeout(look, 50), { once: true });
-    video.currentTime = 1e7;
-  });
-  return Number.isFinite(video.duration) && video.duration > 0 ? video.duration : video.currentTime;
-}
-
 video.addEventListener('loadedmetadata', async () => {
   const mine = url;
-  const length = video.videoWidth ? await clipLength() : 0;
+  const length = known ? known.clip.length : video.videoWidth ? await clipLength(video) : 0;
   if (mine !== url) return;
   if (!length || length > 1e6) { idle(); return problem('format'); }
   clip = { from: 0, to: length, length };
@@ -152,7 +143,11 @@ video.addEventListener('loadedmetadata', async () => {
   video.currentTime = Math.min(clip.from + 0.05, length / 2); // iPhones show a blank video until it has moved
   trimText();
   layout();
-  if (source !== 'upload') check();
+  if (known) {
+    clip = known.clip; swing = known.found; entry = known.id;
+    refresh(swing.moments);
+    replay();
+  } else if (source !== 'upload') check();
 });
 video.addEventListener('error', () => { if (video.getAttribute('src')) { idle(); problem('format'); $('check').disabled = true; } });
 
@@ -180,24 +175,44 @@ function beep(...notes) { // the golfer is too far away to read the phone, so ke
   });
 }
 
-async function goLive() {
+// mode: 'one' records a single swing and shows it. 'session' keeps recording and checking swings until
+// it's ended, and 'more' carries on with the last session.
+async function goLive(mode = 'one') {
   if (live) return;
+  wakeVoice();
   try { sound ??= new AudioContext(); sound.resume(); } catch { sound = null; }
   reset();
+  if (mode === 'session') session = newSession($('club').value);
+  const going = mode === 'one' ? null : session;
   $('record').hidden = false;
   document.body.classList.add('recording');
+  $('liveCancel').textContent = going ? 'End session' : 'Cancel';
+  $('liveStop').textContent = going ? 'Check now' : 'Stop and check';
+  lastSwing(null);
+  voiceButton();
   $('liveCancel').focus();
   let clipped = null, trouble = null;
   do {
     const mine = live = { cancel: new AbortController(), stop: new AbortController(), again: false };
     $('cameraBox').classList.toggle('mirror', facing === 'user');
+    let camera = null;
+    trouble = null;
     try {
-      clipped = await recordSwing({
-        video: $('camera'), canvas: $('cameraDraw'), facing, onStatus: liveStatus,
-        cancel: mine.cancel.signal, stop: mine.stop.signal,
-      });
+      liveStatus('loading');
+      camera = await openCamera(facing);
+      do {
+        mine.stop = new AbortController();
+        clipped = await recordSwing({
+          stream: camera.stream, video: $('camera'), canvas: $('cameraDraw'), onStatus: liveStatus,
+          cancel: mine.cancel.signal, stop: mine.stop.signal,
+        });
+        if (going) { const last = clipped; clipped = null; await sessionSwing(going, last, mine.cancel.signal); }
+      } while (going);
     } catch (e) {
       if (!mine.cancel.signal.aborted) { trouble = typeof e.code === 'string' ? e.code : 'other'; if (trouble === 'other') console.error(e); }
+    } finally {
+      camera?.close();
+      $('camera').srcObject = null;
     }
     if (!mine.again) break;
   } while (!clipped);
@@ -205,19 +220,75 @@ async function goLive() {
   $('record').hidden = true;
   document.body.classList.remove('recording');
   if (clipped) open(clipped.blob, 'live', clipped.last);
+  else if (going?.swings.length) { going.trouble = trouble; show('session'); scrollTo(0, 0); }
   else { startProblem(trouble); $('live').focus(); }
 }
+
+// Checks one swing of a practice session while the golfer gets the next ball, then says how it went.
+async function sessionSwing(going, { blob, last }, cancel) {
+  liveStatus('checking');
+  const replay = $('replay'), at = URL.createObjectURL(blob);
+  try {
+    replay.hidden = false; // browsers may not play a video that can't be seen
+    await new Promise((resolve, reject) => {
+      replay.onloadedmetadata = resolve;
+      replay.onerror = () => reject(Object.assign(new Error('video'), { code: 'format' }));
+      replay.src = at; replay.load();
+    });
+    const length = await clipLength(replay), clip = { from: Math.max(0, length - last), to: length, length };
+    if (clip.to - clip.from > MAX_CLIP) clip.from = clip.to - MAX_CLIP;
+    const found = await readRecording(replay, clip, () => {}, cancel);
+    cancel.throwIfAborted();
+    const measured = measure(found.frames, found.moments, going.club, 1), told = describe(measured, true);
+    const id = `live|${Date.now()}`;
+    store(id, measured, found);
+    lastSwing(addSwing(going, { id, blob, clip, found, summary: summed(told, goal()?.metric) }));
+    speak(spoken(told, goal()?.metric));
+  } catch (e) {
+    cancel.throwIfAborted();
+    if (!e.code) console.error(e);
+    liveStatus('missed');
+    speak('Couldn’t read that one.');
+    await new Promise((r) => setTimeout(r, 1500));
+  } finally {
+    replay.onloadedmetadata = replay.onerror = null;
+    replay.hidden = true;
+    replay.removeAttribute('src'); replay.load();
+    URL.revokeObjectURL(at);
+  }
+}
+
+// The last swing of a session, along the bottom of the camera picture.
+function lastSwing(s) {
+  $('liveLast').hidden = !s;
+  if (!s) return;
+  const draw = () => $('liveLast').replaceChildren(el('p', {}, el('b', { textContent: `Swing ${s.number}. ` }), s.summary),
+    !all().some((e) => e.id === s.id) ? '' : choice(`How did shot ${s.number} go?`, SHOTS, shotOf(s.id), (v) => { setShot(s.id, shotOf(s.id) === v ? undefined : v); draw(); }));
+  draw();
+}
+
+function voiceButton() {
+  $('liveVoice').hidden = !canSpeak;
+  $('liveVoice').setAttribute('aria-pressed', String(voiceOn()));
+  icon($('liveVoice'), voiceOn() ? 'voice' : 'quiet');
+}
+$('liveVoice').addEventListener('click', () => { setVoice(!voiceOn()); voiceButton(); if (voiceOn()) speak('Voice on.'); });
+
+// Opens a swing from a session that has been checked already.
+function watch(s) { open(s.blob, 'session', 0, s); }
 
 function liveStatus(status) {
   const [title, help] = LIVE[status];
   $('liveTitle').textContent = title; $('liveHelp').textContent = help;
   const ready = status.startsWith('ready'), was = $('liveStatus').className === 'ready';
   $('liveStatus').className = ready || status === 'swing' ? 'ready' : '';
-  $('liveStop').disabled = status === 'loading';
+  $('liveStop').disabled = ['loading', 'checking', 'missed', 'swing'].includes(status);
+  $('liveFlip').disabled = status === 'checking';
   if (ready && !was) beep(880);
   if (status === 'swing') beep(660, 990);
 }
-$('live').addEventListener('click', goLive);
+$('live').addEventListener('click', () => goLive());
+$('practice').addEventListener('click', () => goLive('session'));
 $('liveCancel').addEventListener('click', () => live?.cancel.abort());
 $('liveStop').addEventListener('click', () => live?.stop.abort());
 $('liveFlip').addEventListener('click', () => {
@@ -277,15 +348,8 @@ async function check() {
       ctx.drawImage(canvas, 0, 0);
       if (frame.p) skeleton(ctx, frame.p, scan.height, true);
     };
-    const track = () => trackSwing(video, clip, report, mine.signal, { edited: !fromCamera });
-    const found = await track().catch((e) => {
-      if (!fromCamera || !e.code || mine.signal.aborted || clip.from === 0) throw e;
-      clip.from = 0; // not where it was expected, so look through the whole recording
-      trimText();
-      return track();
-    });
+    const found = await (fromCamera ? readRecording : trackSwing)(video, clip, report, mine.signal);
     mine.signal.throwIfAborted();
-    found.slowdown = fromCamera ? 1 : undefined;
     // The same part of the same file is the same swing, so checking it again doesn't add it twice.
     entry = source === 'example' ? null : source === 'live' ? `live|${Date.now()}`
       : `${file.name}|${file.size}|${file.lastModified}|${found.frames[found.moments.impact].t.toFixed(0)}`;
@@ -293,17 +357,27 @@ async function check() {
     swing = found; result = measured;
     showResults();
     if (source === 'upload') jump(swing.moments.top);
-    else { // straight into the replay
-      jump(0);
-      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) video.play().catch(() => {});
-    }
+    else replay();
+    if (fromCamera) speak(spoken(describe(result, true), goal()?.metric));
   } catch (e) {
     if (mine.signal.aborted) return;
     if (!e.code) console.error(e);
+    if (fromCamera) trimText();
     problem(typeof e.code === 'string' ? e.code : 'other');
   } finally {
     if (job === mine) { job = null; idle(); }
   }
+}
+
+function replay() {
+  jump(0);
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) video.play().catch(() => {});
+}
+
+// Adds a swing and its lines to the progress history. Returns whether it was kept.
+function store(id, result, { calm, moments }) {
+  const view = result.view === 'front' || result.view === 'side';
+  return keep(id, result, view && pack(linesOf(calm, moments, result)));
 }
 
 /* ---------- playing the video ---------- */
@@ -367,8 +441,15 @@ function paint(t) {
   const ctx = draw.getContext('2d'), h = draw.height;
   ctx.clearRect(0, 0, draw.width, h);
   if (!swing) return;
+  drawLines(ctx, draw.width, h, t);
+  const at = indexAt(swing.frames, t);
+  for (const b of $('moments').children) b.setAttribute('aria-pressed', String(Math.abs(swing.moments[b.dataset.moment] - at) <= 1));
+}
+
+// Everything that's drawn over the picture (or instead of it) at time t, on any canvas.
+function drawLines(ctx, w, h, t) {
   ctx.save();
-  if (bare) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, draw.width, h); closeUp(ctx, h); }
+  if (bare) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, w, h); closeUp(ctx, w, h); }
   const { calm: frames, moments } = swing;
   if (t >= frames[0].t - 0.1 && t <= frames.at(-1).t + 0.1) {
     const i = indexAt(frames, t), j = Math.min(frames.length - 1, Math.max(0, i + (t > frames[i].t ? 1 : -1)));
@@ -383,17 +464,15 @@ function paint(t) {
     else if (result.view === 'side') setupLines(ctx, frames[moments.setup].p, h);
   }
   ctx.restore();
-  const at = indexAt(frames, t);
-  for (const b of $('moments').children) b.setAttribute('aria-pressed', String(Math.abs(moments[b.dataset.moment] - at) <= 1));
 }
 
 /* ---------- lines only, and comparing with a pro or a past swing ---------- */
 
 // With no picture to line up with, the body can fill the space. The view stays put for the whole swing.
-function closeUp(ctx, h) {
+function closeUp(ctx, w, h) {
   const { left, right, top, bottom } = place.box;
-  const zoom = Math.min(2.5, draw.width / ((right - left) * h), 1 / (bottom - top));
-  ctx.translate(draw.width / 2, h / 2);
+  const zoom = Math.min(2.5, w / ((right - left) * h), 1 / (bottom - top));
+  ctx.translate(w / 2, h / 2);
   ctx.scale(zoom, zoom);
   ctx.translate(-(left + right) / 2 * h, -(top + bottom) / 2 * h);
 }
@@ -436,12 +515,15 @@ function scaleBar({ min, max, value, good, close }) {
   return box;
 }
 
+const rate = (k) => Math.min(8, Math.max(0.1, k * result.slowdown)); // playback speed for a share of real speed
+const speed = () => +($('speeds').querySelector('[aria-pressed="true"]')?.dataset.k ?? 0.25);
+
 function showResults() {
   place = standing(swing.calm, swing.moments.setup);
-  const view = result.view === 'front' || result.view === 'side';
-  const kept = entry && keep(entry, result, view && pack(linesOf(swing.calm, swing.moments, result)));
+  const fromCamera = source === 'live' || source === 'session';
+  const kept = entry && store(entry, result, swing);
   layers();
-  const { list, focus } = describe(result, source === 'live');
+  const { list, focus } = describe(result, fromCamera);
   const oldSpeed = $('speeds').hidden ? 0 : $('speeds').querySelector('[aria-pressed="true"]')?.dataset.k;
   const opened = new Set([...$('results').querySelectorAll('details[open]')].map((d) => d.dataset.id));
   $('trim').hidden = true;
@@ -454,7 +536,6 @@ function showResults() {
     return b;
   }));
 
-  const rate = (k) => Math.min(8, Math.max(0.1, k * result.slowdown));
   const pickSpeed = (k) => {
     video.playbackRate = rate(k);
     for (const b of $('speeds').children) b.setAttribute('aria-pressed', String(+b.dataset.k === k));
@@ -486,7 +567,10 @@ function showResults() {
   const top = el('div', { className: 'focus' },
     focus ? el('p', { className: 'small', textContent: 'Work on this first' }) : null,
     el('h2', { textContent: focus ? focus.title : result.view !== 'front' && result.view !== 'side' ? 'Film from the front or side for a full check' : measured ? 'Nothing big stands out' : 'Not enough to go on' }),
-    el('p', { textContent: focus ? focus.fix : result.view !== 'front' && result.view !== 'side' ? 'From the front, the golfer’s chest faces the camera. From the side, the camera is behind the hands, looking toward the target.' : measured ? 'No single number needs fixing first. Check a few more swings to see if that holds up.' : 'Try another video with the whole swing in view.' }));
+    el('p', { textContent: focus ? focus.fix : result.view !== 'front' && result.view !== 'side' ? 'From the front, the golfer’s chest faces the camera. From the side, the camera is behind the hands, looking toward the target.' : measured ? 'No single number needs fixing first. Check a few more swings to see if that holds up.' : 'Try another video with the whole swing in view.' }),
+    focus && entry && goal()?.metric !== focus.id ? el('button', { textContent: 'Make this my goal', onclick: () => { setGoal(focus.id); showResults(); } }) : null);
+  const aim = entry && list.find((m) => m.id === goal()?.metric && m.value !== '–');
+  const aimed = aim && el('p', { className: 'notice', textContent: `Your goal, ${aim.name.toLowerCase()}: ${aim.value}. ${aim.verdict}.` });
 
   const where = { top: swing.moments.top, setup: swing.moments.setup, head: result.head.at, sway: result.sway.at, arm: result.arm.at, impact: swing.moments.impact };
   const average = (m) => { // how this compares with the golfer's own recent swings
@@ -519,23 +603,56 @@ function showResults() {
     el('p', { textContent: 'Body points are estimated from the picture, so treat the numbers as a guide and compare several swings. Tempo is the least exact: the same swing can read 0.5 higher or lower. The target ranges come from common coaching advice, not from a study of your swing. The club and ball aren’t tracked.' }),
     tempo.grade === 'unsure' ? null : el('p', { textContent: `Backswing ${tempo.backswing.toFixed(2)}s, downswing ${tempo.downswing.toFixed(2)}s${slowdown > 1 ? `, assuming the video is slowed down ${slowdown} times` : ''}. Read as a ${result.leadIsLeft ? 'right' : 'left'}-handed swing.` }));
 
-  const fromCamera = source === 'live' && el('div', { className: 'row' },
-    el('button', { className: 'main', textContent: 'Record another', onclick: goLive }),
-    el('button', { textContent: 'Save this video', onclick: saveVideo }));
+  const buttons = el('div', { className: 'row' },
+    source === 'live' ? el('button', { className: 'main', textContent: 'Record another', onclick: () => goLive() }) : null,
+    source === 'session' ? el('button', { className: 'main', textContent: 'Back to session', onclick: () => { video.pause(); reset(); show('session'); scrollTo(0, 0); } }) : null,
+    fromCamera ? el('button', { textContent: 'Save this video', onclick: () => giveFile(swingFile(file)) }) : null,
+    el('button', { textContent: 'Save video with lines', onclick: makeVideo }));
+  const videoNote = el('div', { id: 'videoNote' });
+  const shot = kept && el('div', { className: 'shot' }, el('h3', { textContent: 'How did the shot go?' }),
+    choice('How did the shot go?', SHOTS, shotOf(entry), (v) => { setShot(entry, shotOf(entry) === v ? undefined : v); showResults(); }));
 
   $('results').replaceChildren(...[
-    fromCamera, guide,
+    guide, buttons, videoNote, shot, aimed,
     result.view !== 'front' && result.view !== 'side' && el('p', { className: 'notice', textContent: result.view === 'behind' ? 'This looks filmed from behind the golfer’s back, so tempo is the only thing that can be measured.' : 'This looks filmed from halfway between the front and the side, so tempo is the only thing that can be measured.' }),
     top, rows, key, kept && el('p', { className: 'small', textContent: 'Added to your progress.' }), fixer, about].filter(Boolean));
+  videoReady();
 }
 
-async function saveVideo() {
-  const type = file.type.split(';')[0], name = `swing-${new Date().toISOString().slice(0, 10)}.${type.includes('mp4') ? 'mp4' : 'webm'}`;
-  const out = new File([file], name, { type });
-  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [out] })) { // on phones this offers Save to Photos
-    try { await navigator.share({ files: [out] }); return; } catch (e) { if (e.name === 'AbortError') return; }
+// Draws whatever is showing (lines, black background, comparison) into a new video at the chosen speed.
+async function makeVideo() {
+  if (job) return;
+  const mine = job = new AbortController();
+  video.pause();
+  made = null; videoReady();
+  busy('Making your video…');
+  const scan = $('scan'), ctx = scan.getContext('2d'), [from, to] = bounds();
+  let trouble = null;
+  try {
+    const blob = await videoWithLines({
+      video, from, to, rate: rate(speed()), paint: drawLines, signal: mine.signal,
+      report(share, canvas) {
+        $('bar').value = share;
+        if (scan.width !== canvas.width) { scan.width = canvas.width; scan.height = canvas.height; }
+        ctx.drawImage(canvas, 0, 0);
+      },
+    });
+    mine.signal.throwIfAborted();
+    made = swingFile(blob, 'swing-lines');
+  } catch (e) {
+    if (mine.signal.aborted) return;
+    if (!e.code) console.error(e);
+    trouble = PROBLEMS[e.code] ?? PROBLEMS.other;
+  } finally {
+    if (job === mine) { job = null; idle(); jump(swing.moments.setup); videoReady(trouble); }
   }
-  el('a', { href: url, download: name }).click();
+}
+// Phones only open the share sheet from a tap, so the finished video waits for one.
+function videoReady(trouble) {
+  const note = $('videoNote');
+  if (!note) return;
+  note.replaceChildren(...(made ? [el('div', { className: 'notice made' }, el('b', { textContent: 'Your video is ready' }), el('button', { className: 'main', textContent: 'Save or share', onclick: () => giveFile(made) }))]
+    : trouble ? [el('p', { className: 'notice', textContent: trouble })] : []));
 }
 
 function correct(m) {
@@ -557,7 +674,8 @@ function refresh(moments) {
 /* ---------- ready ---------- */
 
 // These start switched off in the page, so a tap can't be lost while this code is still loading.
-for (const id of ['toProgress', 'live', 'example', 'exampleSide']) $(id).disabled = false;
+show('pick');
+for (const id of ['toProgress', 'live', 'practice', 'example', 'exampleSide']) $(id).disabled = false;
 // A video may already have been chosen by then too.
 document.body.dataset.ready = 'yes'; // see boot.js
 const early = $('file').files[0];

@@ -1,6 +1,7 @@
 // Two kept swings on black, moving together. Part of the progress screen, so no video is needed.
 import { METRICS, VIEWS, swingLabel } from './advice.js';
 import { skeleton, head, ghost } from './draw.js';
+import { el } from './dom.js';
 import { PROS, MARKS, LAST, poseAt, unpack } from './lines.js';
 
 const NAMES = ['Setup', 'Top', 'Impact', 'Finish'];
@@ -8,11 +9,6 @@ const PLACE = { x: 0.36, y: 0.93, size: 0.62 }; // in canvas heights: middle, fe
 const WIDTH = 720, HEIGHT = 960;
 const DOWN = 1.1; // seconds the downswing takes here, about a quarter of real speed
 
-const el = (tag, props = {}, ...kids) => {
-  const n = Object.assign(document.createElement(tag), props);
-  n.append(...kids.filter(Boolean));
-  return n;
-};
 let picked = [null, null], latest = null; // choices stay when the screen is redrawn, until there's a newer swing
 
 // swings: the ones shown on the progress screen, oldest first. Returns the section, or null.

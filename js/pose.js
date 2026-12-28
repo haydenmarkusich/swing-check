@@ -165,3 +165,29 @@ export async function trackSwing(video, range, report, signal, { play = true, ed
   const moments = findMoments(frames, { edited });
   return { frames, calm: steady(frames, moments, { edited }), moments, fps };
 }
+
+// Fresh recordings often don't say how long they are until the end has been visited.
+export async function clipLength(video) {
+  if (Number.isFinite(video.duration) && video.duration > 0) return video.duration;
+  await new Promise((resolve) => {
+    const timer = setTimeout(resolve, 4000);
+    const look = () => { if (Number.isFinite(video.duration) && video.duration > 0) { clearTimeout(timer); video.removeEventListener('durationchange', look); resolve(); } };
+    video.addEventListener('durationchange', look);
+    video.addEventListener('seeked', () => setTimeout(look, 50), { once: true });
+    video.currentTime = 1e7;
+  });
+  return Number.isFinite(video.duration) && video.duration > 0 ? video.duration : video.currentTime;
+}
+
+// Tracks a recording from the camera. clip.from is where the swing should start. If it isn't there,
+// the whole recording is searched and clip.from becomes 0.
+export async function readRecording(video, clip, report, signal) {
+  const track = () => trackSwing(video, clip, report, signal, { edited: false });
+  const found = await track().catch((e) => {
+    if (!e.code || signal.aborted || clip.from === 0) throw e;
+    clip.from = 0;
+    return track();
+  });
+  found.slowdown = 1;
+  return found;
+}

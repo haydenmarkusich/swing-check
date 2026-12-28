@@ -1,0 +1,59 @@
+// Makes a new video of the swing with the lines drawn into it, by playing it and recording a canvas.
+import { TYPES } from './live.js';
+
+const LONG_SIDE = 1280;
+
+// paint(ctx, width, height, time) draws the lines for one moment. Returns the finished video.
+export async function videoWithLines({ video, from, to, rate, paint, report, signal }) {
+  const canvas = document.createElement('canvas');
+  const scale = Math.min(1, LONG_SIDE / Math.max(video.videoWidth, video.videoHeight));
+  // Encoders want even sizes.
+  canvas.width = Math.round(video.videoWidth * scale / 2) * 2; canvas.height = Math.round(video.videoHeight * scale / 2) * 2;
+  const mimeType = window.MediaRecorder && canvas.captureStream && TYPES.find((t) => MediaRecorder.isTypeSupported(t));
+  if (!mimeType) throw Object.assign(new Error('record'), { code: 'no-export' });
+  const ctx = canvas.getContext('2d');
+  const draw = (t) => { ctx.drawImage(video, 0, 0, canvas.width, canvas.height); paint(ctx, canvas.width, canvas.height, t); report((t - from) / (to - from), canvas); };
+
+  await new Promise((resolve) => {
+    const timer = setTimeout(resolve, 4000);
+    video.addEventListener('seeked', () => { clearTimeout(timer); resolve(); }, { once: true });
+    video.currentTime = from;
+  });
+  signal.throwIfAborted();
+  draw(from);
+  const stream = canvas.captureStream(30), recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 8_000_000 }), parts = [];
+  recorder.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
+  const stopped = new Promise((resolve) => { recorder.onstop = resolve; });
+  recorder.start();
+  const wasRate = video.playbackRate;
+  try {
+    video.playbackRate = rate;
+    await video.play();
+    await new Promise((resolve, reject) => {
+      let last = from, moved = performance.now();
+      const next = () => (video.requestVideoFrameCallback ? video.requestVideoFrameCallback(step) : requestAnimationFrame(() => step(0, { mediaTime: video.currentTime })));
+      const watch = setInterval(() => {
+        if (signal.aborted) finish(reject, signal.reason);
+        else if (video.ended) finish(resolve);
+        else if (performance.now() - moved > 4000) finish(reject, new Error('stalled'));
+      }, 100);
+      let over = false;
+      const finish = (fn, arg) => { over = true; clearInterval(watch); fn(arg); };
+      const step = (_, { mediaTime }) => {
+        if (over) return;
+        if (mediaTime !== last) { last = mediaTime; moved = performance.now(); }
+        draw(Math.min(mediaTime, to));
+        if (mediaTime >= to) finish(resolve); else next();
+      };
+      next();
+    });
+    await new Promise((r) => setTimeout(r, 300)); // lets the last picture be recorded
+  } finally {
+    video.pause();
+    video.playbackRate = wasRate;
+    if (recorder.state !== 'inactive') recorder.stop();
+    await stopped;
+    for (const track of stream.getTracks()) track.stop();
+  }
+  return new Blob(parts, { type: recorder.mimeType || mimeType });
+}

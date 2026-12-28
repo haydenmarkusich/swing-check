@@ -22,6 +22,38 @@ export const VIEWS = {
   side: { name: 'Side view', metrics: ['tempo', 'bend', 'knees', 'posture', 'hips'] },
 };
 
+// How each shot can be marked.
+export const SHOTS = { good: 'Good', left: 'Left', right: 'Right', mishit: 'Mishit' };
+
+// What to do when a number is too low or too high: a title and a drill.
+const DRILLS = {
+  tempo: {
+    low: ['Slow down your backswing', 'Count “one, two, three” from the start to the top, then “four” as you hit. Start with half-speed swings.'],
+    high: ['Make your backswing less slow', 'A very slow backswing or a long pause at the top makes it hard to keep a rhythm. Swing back in one smooth move and go straight into the downswing.'],
+  },
+  stance: {
+    low: ['Stand a little wider', 'Move your back foot a few inches away from the target. A wider base makes it easier to stay balanced.'],
+    high: ['Stand a little narrower', 'Bring your feet closer together. Too wide makes it hard to turn your hips and move onto your front foot.'],
+  },
+  head: { high: ['Keep your head steadier', 'Without a club, rest your forehead lightly against a wall and turn your shoulders back and through. Then copy that feeling with slow swings.'] },
+  sway: { high: ['Turn your hips instead of sliding', 'Stand with the outside of your trail hip almost touching a wall or your golf bag. Make a backswing without bumping into it.'] },
+  arm: { low: ['Keep your lead arm straighter', 'Shorten your backswing and stop as soon as your lead arm starts to bend. A shorter swing with a firm arm is easier to repeat.'] },
+  bend: {
+    low: ['Tilt forward more at setup', 'Hold a club across the front of your hips and push your hips back until your arms hang freely. Tilt from the hips, not the waist.'],
+    high: ['Stand a little taller at setup', 'Bring your chest up until your arms hang straight down from your shoulders and your weight is over the middle of your feet.'],
+  },
+  knees: {
+    low: ['Bend your knees less', 'Too much knee bend feels like sitting down. Straighten up a little and get the tilt from your hips instead.'],
+    high: ['Soften your knees', 'Stand tall, tilt from your hips, then unlock your knees until you feel your weight in the middle of your feet.'],
+  },
+  posture: { high: ['Stay tilted through the ball', 'Make slow swings with your backside touching a wall or chair. Keep it touching until after you’d hit the ball.'] },
+  hips: { high: ['Keep your hips back', 'Put a chair just behind you so you touch it at setup. In the downswing, feel your front hip turn back into the chair.'] },
+};
+export function drillFor(key, value, good) {
+  const { low, high } = DRILLS[key];
+  return (good && value > good[1] ? high : low) ?? low ?? high;
+}
+
 const VERDICT = { good: 'Good', close: 'Close', work: 'Needs work', unsure: 'Not sure', angle: 'Not measured', club: 'Pick a club' };
 const THIS = { driver: 'a driver', wood: 'a fairway wood or hybrid', iron: 'an iron', wedge: 'a wedge' };
 const pct = (n) => `${Math.round(n)}%`;
@@ -39,10 +71,7 @@ export function describe(r, recorded = false) {
     scale: bar(1, 6.5, tempo.value, RANGES.tempo),
     id: 'tempo', moment: 'top', name: 'Tempo', grade: tempo.grade, value: `${tempo.value.toFixed(1)} to 1`,
     text: `Your backswing took ${tempo.value.toFixed(1)} times as long as your downswing. Good players are usually around 3 or 4 with any club, and ${RANGES.tempo.good[0]} to ${RANGES.tempo.good[1]} is fine.`,
-    title: tempo.quick ? 'Slow down your backswing' : 'Make your backswing less slow',
-    fix: tempo.quick
-      ? 'Count “one, two, three” from the start to the top, then “four” as you hit. Start with half-speed swings.'
-      : 'A very slow backswing or a long pause at the top makes it hard to keep a rhythm. Swing back in one smooth move and go straight into the downswing.',
+    drill: DRILLS.tempo[tempo.quick ? 'low' : 'high'],
     off: 1 + (tempo.quick ? RANGES.tempo.good[0] - tempo.value : tempo.value - RANGES.tempo.good[1]) / 0.5,
   };
   if (tempo.grade === 'unsure') { t.value = '–'; t.text = 'The video starts after your swing does, so the backswing can’t be timed. Leave a second of stillness before you start.'; }
@@ -62,10 +91,7 @@ export function describe(r, recorded = false) {
       : `Your feet are ${stance.value.toFixed(1)} times as far apart as your shoulders. ${range
         ? `For ${THIS[r.club]}, about ${range[0].toFixed(1)} to ${range[1].toFixed(1)} is fine.`
         : 'The right width depends on the club, so choose it above.'}`,
-    title: wide ? 'Stand a little narrower' : 'Stand a little wider',
-    fix: wide
-      ? `For ${THIS[r.club]}, bring your feet closer together. Too wide makes it hard to turn your hips and move onto your front foot.`
-      : `For ${THIS[r.club]}, move your back foot a few inches away from the target. A wider base makes it easier to stay balanced.`,
+    drill: DRILLS.stance[wide ? 'high' : 'low'],
     off: range ? 1 + (wide ? stance.value - range[1] : range[0] - stance.value) / 0.15 : 0,
   };
   if (stance.grade === 'unsure') st.value = '–';
@@ -76,10 +102,9 @@ export function describe(r, recorded = false) {
     id: 'head', moment: 'head', name: 'Head movement', grade: head.grade, value: pct(head.value),
     text: head.grade === 'angle' ? ANGLE
       : `At most, your head moved ${pct(head.value)} of your shoulder width ${head.towardTarget ? 'toward' : 'away from'} the target, ${head.inBackswing ? 'in the backswing' : 'in the downswing'}. Under ${head.limit}% is ${head.limit > RANGES.head.good ? 'fine with a driver, where the head usually stays farther back' : 'steady'}.`,
-    title: 'Keep your head steadier',
-    fix: head.towardTarget
-      ? 'Try to feel your head stay behind the ball until after you’ve hit it. Swing slowly and watch the spot where the ball was after it’s gone.'
-      : 'Without a club, rest your forehead lightly against a wall and turn your shoulders back and through. Then copy that feeling with slow swings.',
+    drill: head.towardTarget
+      ? [DRILLS.head.high[0], 'Try to feel your head stay behind the ball until after you’ve hit it. Swing slowly and watch the spot where the ball was after it’s gone.']
+      : DRILLS.head.high,
     off: head.value / head.limit,
   });
 
@@ -88,8 +113,7 @@ export function describe(r, recorded = false) {
     id: 'sway', moment: 'sway', name: 'Sway', grade: sway.grade, value: pct(sway.value),
     text: sway.grade === 'angle' ? ANGLE
       : `Your hips slid ${pct(sway.value)} of your shoulder width away from the target in the backswing. Under ${RANGES.sway.good}% means you’re turning, not sliding.`,
-    title: 'Turn your hips instead of sliding',
-    fix: 'Stand with the outside of your trail hip almost touching a wall or your golf bag. Make a backswing without bumping into it.',
+    drill: DRILLS.sway.high,
     off: sway.value / RANGES.sway.good,
   });
 
@@ -98,8 +122,7 @@ export function describe(r, recorded = false) {
     id: 'arm', moment: 'arm', name: 'Lead arm', grade: arm.grade, value: `${Math.round(arm.value)}°`,
     text: arm.grade === 'angle' ? ANGLE
       : `Your ${r.leadIsLeft ? 'left' : 'right'} arm is ${arm.grade === 'good' ? 'fairly straight' : arm.grade === 'close' ? 'a little bent' : 'quite bent'} when it’s level with the ground in the backswing. ${RANGES.arm.good}° or more is fine. At the very top it’s hidden from the camera, so check that yourself with the Top button.`,
-    title: 'Keep your lead arm straighter',
-    fix: 'Shorten your backswing and stop as soon as your lead arm starts to bend. A shorter swing with a firm arm is easier to repeat.',
+    drill: DRILLS.arm.low,
     off: 1 + (RANGES.arm.good - arm.value) / 20,
   };
   if (arm.grade === 'unsure') { a.value = '–'; a.text = 'Your lead arm wasn’t clear enough in the backswing to measure.'; }
@@ -111,6 +134,7 @@ export function describe(r, recorded = false) {
   }
   for (const m of list) {
     m.verdict = VERDICT[m.grade];
+    [m.title, m.fix] = m.drill;
     if (m.grade === 'angle') m.value = '–';
     if (m.value === '–') m.scale = null;
   }
@@ -121,6 +145,19 @@ export function describe(r, recorded = false) {
   return { list, focus };
 }
 
+// The result in a sentence or two. goal: the measurement being practiced, if any.
+export const spoken = (told, goal) => summed(told, goal, (value) => value.replace('.0 to', ' to').replace('%', ' percent').replace('°', ' degrees').replace('×', ' times your shoulders'));
+export function summed({ list, focus }, goal, say = (value) => value) {
+  const words = (m) => `${m.name} ${say(m.value)}`;
+  const told = (id) => list.find((m) => m.id === id && m.value !== '–');
+  const aim = told(goal), tempo = told('tempo');
+  return [
+    aim && `${words(aim)}, ${aim.verdict.toLowerCase()}`,
+    tempo && tempo !== aim && words(tempo),
+    focus ? focus !== aim && focus.title : !aim && 'Nothing big stands out',
+  ].filter(Boolean).map((s) => `${s}.`).join(' ');
+}
+
 function describeSide({ bend, knees, posture, hips }, bar, upTo) {
   const outside = (v, [lo, hi]) => (v < lo ? lo - v : Math.max(0, v - hi));
   const low = bend.value < RANGES.bend.good[0], straight = knees.value > RANGES.knees.good[1];
@@ -129,33 +166,27 @@ function describeSide({ bend, knees, posture, hips }, bar, upTo) {
     make('bend', 'setup', bend, {
       scale: bar(5, 65, bend.value, RANGES.bend),
       text: `Your upper body tilts forward ${Math.round(bend.value)}° over the ball. About ${RANGES.bend.good[0]}° to ${RANGES.bend.good[1]}° is fine.`,
-      title: low ? 'Tilt forward more at setup' : 'Stand a little taller at setup',
-      fix: low ? 'Hold a club across the front of your hips and push your hips back until your arms hang freely. Tilt from the hips, not the waist.'
-        : 'Bring your chest up until your arms hang straight down from your shoulders and your weight is over the middle of your feet.',
+      drill: DRILLS.bend[low ? 'low' : 'high'],
       off: 1 + outside(bend.value, RANGES.bend.good) / 7,
     }),
     make('knees', 'setup', knees, {
       scale: bar(110, 180, knees.value, RANGES.knees),
       text: `Your knees are at ${Math.round(knees.value)}° at setup, where 180° is straight. About ${RANGES.knees.good[0]}° to ${RANGES.knees.good[1]}° is fine, which is a soft bend.`,
-      title: straight ? 'Soften your knees' : 'Bend your knees less',
-      fix: straight ? 'Stand tall, tilt from your hips, then unlock your knees until you feel your weight in the middle of your feet.'
-        : 'Too much knee bend feels like sitting down. Straighten up a little and get the tilt from your hips instead.',
+      drill: DRILLS.knees[straight ? 'high' : 'low'],
       off: 1 + outside(knees.value, RANGES.knees.good) / 10,
     }),
     make('posture', 'impact', posture, {
       scale: bar(0, 25, posture.value, upTo(RANGES.posture.good, RANGES.posture.close)),
       text: posture.value < 1 ? 'You kept your forward tilt all the way to the ball.'
         : `You stood up by ${Math.round(posture.value)}° between setup and impact. Up to ${RANGES.posture.good}° is fine.`,
-      title: 'Stay tilted through the ball',
-      fix: 'Make slow swings with your backside touching a wall or chair. Keep it touching until after you’d hit the ball.',
+      drill: DRILLS.posture.high,
       off: posture.value / RANGES.posture.good,
     }),
     make('hips', 'impact', hips, {
       scale: bar(0, 40, hips.value, upTo(RANGES.hips.good, RANGES.hips.close)),
       text: hips.value < 1 ? 'Your hips didn’t move toward the ball in the downswing.'
         : `Your hips moved toward the ball by ${Math.round(hips.value)}% of your upper body length by impact. Up to ${RANGES.hips.good}% is fine.`,
-      title: 'Keep your hips back',
-      fix: 'Put a chair just behind you so you touch it at setup. In the downswing, feel your front hip turn back into the chair.',
+      drill: DRILLS.hips.high,
       off: hips.value / RANGES.hips.good,
     }),
   ];
@@ -170,6 +201,7 @@ export const PROBLEMS = {
   'camera-blocked': 'The camera is blocked. Allow camera access for this site in your browser’s settings, then try again.',
   'camera-busy': 'The camera stopped or is being used by another app. Close other camera apps and try again.',
   'no-camera': 'I couldn’t find a camera this browser can record from. You can still upload a video.',
+  'no-export': 'This browser can’t make that video. Try Safari or Chrome.',
   other: 'Something went wrong while reading the video. Try again, or try a shorter clip.',
 };
 
@@ -185,4 +217,6 @@ export const LIVE = {
   ready: ['Ready to swing', 'Front view. It stops by itself after any full swing.'],
   'ready-side': ['Ready to swing', 'Side view. It stops by itself after any full swing.'],
   swing: ['Got it', 'Checking your swing.'],
+  checking: ['Checking…', 'Get your next ball. It starts again by itself.'],
+  missed: ['Couldn’t read that one', 'Get ready and swing again.'],
 };
