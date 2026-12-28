@@ -63,10 +63,19 @@
       <p class="small">Videos stay on this device. Nothing is sent anywhere.</p>
     </section>
 
-    <button id="example" class="demo" disabled>
-      <img src="example/result.jpg" width="900" height="1125" alt="A golfer at impact with lines drawn over their arms, legs and body, and rings showing how far their head has moved.">
-      <span class="demo-label"><svg><use href="#i-play"/></svg><span class="say">See an example</span></span>
-    </button>
+    <section class="examples">
+      <h3>See an example</h3>
+      <div class="pair">
+        <button id="example" class="demo" disabled>
+          <img src="example/result.jpg" width="750" height="1000" alt="A golfer at impact seen from the front, with lines over their arms, legs and body, and rings showing how far their head has moved.">
+          <span class="demo-label"><svg><use href="#i-play"/></svg><span class="say">Front view</span></span>
+        </button>
+        <button id="exampleSide" class="demo" disabled>
+          <img src="example/result-side.jpg" width="750" height="1000" alt="The same golfer at impact seen from the side, with dashed lines showing their body tilt and hip position at setup.">
+          <span class="demo-label"><svg><use href="#i-play"/></svg><span class="say">Side view</span></span>
+        </button>
+      </div>
+    </section>
 
     <section class="film">
       <h3>Where to put the camera</h3>
@@ -75,12 +84,10 @@
           <figure>
             <img src="example/front.jpg" width="600" height="800" alt="A golfer over the ball, seen from the front. Their chest faces the camera and their whole body is in view.">
             <figcaption><b>From the front</b>Chest facing the camera. Measures stance, head movement, sway and lead arm.</figcaption>
-            <button id="exampleFront" disabled><svg><use href="#i-play"/></svg><span class="say">Front example</span></button>
           </figure>
           <figure>
             <img src="example/side.jpg" width="600" height="800" alt="The same golfer seen from the side. The camera is behind them, looking toward where the ball will go.">
             <figcaption><b>From the side</b>Behind the hands, looking toward the target. Measures posture, knees and hips.</figcaption>
-            <button id="exampleSide" disabled><svg><use href="#i-play"/></svg><span class="say">Side example</span></button>
           </figure>
         </div>
         <ul class="tips">

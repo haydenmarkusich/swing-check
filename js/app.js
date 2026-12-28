@@ -77,7 +77,6 @@ function example(id, path) {
   });
 }
 example('example', 'example/swing.mp4');
-example('exampleFront', 'example/swing.mp4');
 example('exampleSide', 'example/swing-side.mp4');
 
 function reset() {
@@ -503,7 +502,7 @@ function refresh(moments) {
 /* ---------- ready ---------- */
 
 // These start switched off in the page, so a tap can't be lost while this code is still loading.
-for (const id of ['toProgress', 'live', 'example', 'exampleFront', 'exampleSide']) $(id).disabled = false;
+for (const id of ['toProgress', 'live', 'example', 'exampleSide']) $(id).disabled = false;
 // A video may already have been chosen by then too.
 document.body.dataset.ready = 'yes'; // see boot.js
 const early = $('file').files[0];

@@ -16,7 +16,7 @@ Checks a golf swing from a video. It tracks the body, finds setup, top, impact a
 
 The ranges are starting points based on common coaching advice. They are all in `RANGES` and `CLUBS` at the top of `js/swing.js`.
 
-**Try it:** [haydenmarkusich.github.io/swing-check](https://haydenmarkusich.github.io/swing-check/). Tap "See an example" to watch it check a swing.
+**Try it:** [haydenmarkusich.github.io/swing-check](https://haydenmarkusich.github.io/swing-check/). Tap the front or side view example to watch it check a swing.
 
 ## Live recording
 
