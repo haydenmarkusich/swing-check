@@ -60,7 +60,7 @@ After the first visit the app keeps itself on the device, including the body tra
 
 ## Run it on a computer
 
-Double-click `start.command`, or run `python3 -m http.server` here and open the address it prints. Opening `index.html` directly doesn't work, because browsers block parts of the app when it isn't served.
+Run `python3 -m http.server` in this folder, then open http://localhost:8000. Opening `index.html` directly doesn't work, because browsers block parts of the app when it isn't served.
 
 ## Filming
 
