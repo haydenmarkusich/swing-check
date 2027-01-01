@@ -41,7 +41,9 @@ After a check, "Lines only" hides the video and shows the body lines on black. "
 
 Tap "Golfers to compare with" on the Check screen, enter a name and club, and choose a video of their swing. The app turns it into lines, which then show up in Compare for swings from the same view. Add one from the front and one from the side to cover both. Slow motion from one still camera works best, and TV clips that cut, zoom or follow the ball often won't work.
 
-The lines stay in that browser, aren't counted in your own progress, and are included in a backup. The video isn't kept. Up to 24 golfers can be added.
+The lines stay in that browser, aren't counted in your own progress, and are included in a backup. The video isn't kept. Up to 60 swings can be added.
+
+"Load golfers from a file" adds several at once. The file is a backup, or any JSON in the same shape with an empty `swings` list.
 
 No famous golfers are built in, because no footage of them was found with a license that allows it. Don't add swings made from TV or tour footage to this repository.
 

@@ -65,16 +65,26 @@ export const shotOf = (id) => all().find((e) => e.id === id)?.shot;
 export const remove = (id) => write(all().filter((e) => e.id !== id));
 export const removeAll = () => write([]);
 
+// Loads a backup file and returns what to tell the person.
+export async function loadFile(file) {
+  const got = file.size < 5e6 ? restore(await file.text()) : null;
+  if (!got) return 'That file isn’t from Swing Check, so nothing was changed.';
+  const count = (n, word) => (n ? `${n} ${word}${n === 1 ? '' : 's'}` : '');
+  const news = [count(got.swings, 'swing'), count(got.golfers, 'golfer swing')].filter(Boolean).join(' and ');
+  return news ? `Added ${news}.` : 'Everything in that file was already here, or there’s no room for it.';
+}
+
 export const backup = () => JSON.stringify({ app: 'swing-check', version: 1, swings: all(), goal: goal(), golfers: added() }, null, 1);
-// Adds the swings from a backup to the ones already here. Returns how many are new, or -1 if it isn't a backup.
+// Adds the swings and golfers from a backup to the ones already here. Returns how many of each are new,
+// or null if it isn't a backup.
 export function restore(text) {
   let data;
-  try { data = JSON.parse(text); } catch { return -1; }
-  if (data?.app !== 'swing-check' || !Array.isArray(data.swings)) return -1;
+  try { data = JSON.parse(text); } catch { return null; }
+  if (data?.app !== 'swing-check' || !Array.isArray(data.swings)) return null;
   if (!goal()) keepGoal(data.goal);
-  restoreGolfers(data.golfers);
-  const before = all();
-  return write([...data.swings, ...before]) ? all().length - before.length : -1;
+  const golfers = restoreGolfers(data.golfers), before = all();
+  write([...data.swings, ...before]);
+  return { swings: all().length - before.length, golfers };
 }
 
 const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;

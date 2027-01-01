@@ -6,7 +6,7 @@ import { PROS, isPacked, unpack } from './lines.js';
 import { thumb } from './figure.js';
 import { el } from './dom.js';
 
-const KEY = 'golfers', MOST = 24, LONGEST = 40;
+const KEY = 'golfers', MOST = 60, LONGEST = 40;
 const IDEAS = ['Rory McIlroy', 'Nelly Korda', 'Scottie Scheffler', 'Tiger Woods, 2000'];
 
 function clean(g) {
@@ -27,20 +27,23 @@ export function addGolfer(golfer) {
   return others.length < MOST && write([...others, g]);
 }
 export const removeGolfer = (id) => write(added().filter((g) => g.id !== id));
-// From a backup. Ones that are already here stay as they are.
+// From a backup or a file of golfers. Ones that are already here stay as they are. Returns how many are new.
 export function restoreGolfers(list) {
-  if (!Array.isArray(list)) return;
-  const have = added(), ids = new Set(have.map((g) => g.id));
-  write([...list.map(clean).filter((g) => g && !ids.has(g.id)), ...have]);
+  if (!Array.isArray(list)) return 0;
+  const have = added(), ids = new Set(have.map((g) => g.id)), fresh = [];
+  for (const g of list.map(clean)) if (g && !ids.has(g.id)) { ids.add(g.id); fresh.push(g); }
+  const fits = fresh.slice(0, Math.max(0, MOST - have.length));
+  return fits.length && write([...fits, ...have]) ? fits.length : 0;
 }
 
 // Everyone there is to compare with in a view, the added ones first: { id, label, club, view, values, frames }.
 export const rivals = (view) => [...added().reverse().filter((g) => g.view === view).map((g) => ({ ...g, label: `${g.name}${g.club ? `, ${clubName(g.club).toLowerCase()}` : ''}`, frames: unpack(g.lines), mine: true })),
   ...PROS.filter((p) => p.view === view)];
 
-// The screen for adding and removing them. pick({ name, club }, file) checks a video.
-export function drawGolfers(box, pick) {
-  const again = () => drawGolfers(box, pick), list = added().reverse();
+// The screen for adding and removing them. pick({ name, club }, file) checks a video, and load(file) reads
+// a file of golfers and returns what to say about it.
+export function drawGolfers(box, pick, load, told = '') {
+  const again = (note) => drawGolfers(box, pick, load, note), list = added().reverse();
   const name = el('input', { type: 'text', id: 'golferName', maxLength: LONGEST, placeholder: 'Name', autocomplete: 'off' });
   name.setAttribute('aria-label', 'Golfer’s name');
   const ideas = el('div', { className: 'ideas' }, ...IDEAS.map((n) => el('button', { type: 'button', textContent: n, onclick: () => { name.value = n; said.hidden = true; } })));
@@ -56,11 +59,17 @@ export function drawGolfers(box, pick) {
     if (!missing) file.click();
   } });
 
-  box.replaceChildren(el('h2', { textContent: 'Golfers to compare with' }),
+  const many = el('input', { type: 'file', accept: '.json,application/json', hidden: true, id: 'golfersFile' });
+  many.addEventListener('change', async () => { const f = many.files[0]; if (f) { again(await load(f)); box.querySelector('.notice').focus(); } });
+  const loaded = el('p', { className: 'notice', textContent: told, hidden: !told, tabIndex: -1 });
+  loaded.setAttribute('role', 'status');
+
+  box.replaceChildren(el('h2', { textContent: 'Golfers to compare with' }), loaded,
     el('div', { className: 'film-grid' },
       el('section', { className: 'card' }, el('h3', { textContent: 'Add a golfer' }),
         el('p', { textContent: 'Choose a video of a swing you admire. It becomes lines you can put over your own swing. Everything stays on this device.' }),
-        ideas, el('div', { className: 'row' }, name, club), said, go, file),
+        ideas, el('div', { className: 'row' }, name, club), said, go, file,
+        el('button', { className: 'wide', textContent: 'Load golfers from a file', onclick: () => many.click() }), many),
       el('ul', { className: 'tips' },
         el('li', {}, el('b', { textContent: 'Use slow motion' }), 'At normal speed the hands blur, and the lines are less exact.'),
         el('li', {}, el('b', { textContent: 'One still camera' }), 'No zooming, no cuts, and the whole body in view from setup to finish.'),

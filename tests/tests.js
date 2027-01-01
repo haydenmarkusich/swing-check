@@ -424,10 +424,11 @@ test('added golfers are kept, offered first, backed up, and checked', () => {
     same(rivals('front')[0].label, 'A golfer, iron', 'first'); same(rivals('side').some((x) => x.id === 'g1'), false, 'other view');
     same(addGolfer({ ...g, club: 'driver' }) && added().length, 1, 'same id replaces');
     same(addGolfer({ ...g, id: 'g2', lines: '<img>' }) || addGolfer({ ...g, id: 'g3', name: ' ' }) || addGolfer({ ...g, id: 'g4', view: 'constructor' }), false, 'bad ones refused');
-    const file = backup(); removeGolfer('g1'); same(added().length, 0, 'removed'); restore(file); same(added()[0].club, 'driver', 'restored');
-    for (let i = 0; i < 23; i++) addGolfer({ ...g, id: `more${i}` });
-    same(addGolfer({ ...g, id: 'extra' }), false, 'a full list refuses more'); same(added().length === 24 && added()[0].id, 'g1', 'and drops nobody');
-    same(addGolfer({ ...g, name: 'Fixed' }) && added().length, 24, 'a full list can still correct one');
+    const file = backup(); removeGolfer('g1'); same(added().length, 0, 'removed'); same(restore(file).golfers, 1, 'one new'); same(added()[0].club, 'driver', 'restored'); same(restore(file).golfers, 0, 'not added twice'); same(restore('{}'), null, 'not a backup');
+    for (let i = 0; i < 59; i++) addGolfer({ ...g, id: `more${i}` });
+    same(addGolfer({ ...g, id: 'extra' }), false, 'a full list refuses more'); same(added().length === 60 && added()[0].id, 'g1', 'and drops nobody');
+    same(restore(JSON.stringify({ app: 'swing-check', swings: [], golfers: [{ ...g, id: 'late' }] })).golfers, 0, 'nor does a file'); same(added().length, 60, 'still full');
+    same(addGolfer({ ...g, name: 'Fixed' }) && added().length, 60, 'a full list can still correct one');
   } finally { for (const [k, v] of [['golfers', before], ['goal', goalBefore], ['swings', swingsBefore]]) if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); }
 });
 test('results read well out loud', () => {

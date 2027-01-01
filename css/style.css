@@ -165,6 +165,7 @@ figcaption b, .tips b { display: block; color: var(--text); }
 .tips li + li { border-top: 1px solid var(--line); }
 
 /* golfers to compare with */
+#golfers .main + input + .wide, #golfers .main + .wide { margin-top: .625rem; }
 input[type="text"] { min-width: 0; width: 100%; min-height: 3rem; padding: .5rem 1.125rem; border: 0; border-radius: 999px; background: var(--fill); color: var(--text); font: inherit; font-weight: 600; }
 input::placeholder { color: var(--soft); opacity: 1; }
 #golfers .row select { width: 100%; min-height: 3rem; }

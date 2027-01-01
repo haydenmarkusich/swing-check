@@ -96,10 +96,10 @@ export function drawProgress(box, { start, golfers }) {
   load.addEventListener('change', async () => {
     const f = load.files[0];
     if (!f) return;
-    const added = f.size < 5e6 ? history.restore(await f.text()) : -1;
+    const told = await history.loadFile(f);
     again();
     const note = box.querySelector('.notice');
-    note.textContent = added < 0 ? 'That file isn’t a Swing Check backup, so nothing was changed.' : added === 0 ? 'Those swings were already here.' : `Added ${added} ${added === 1 ? 'swing' : 'swings'}.`;
+    note.textContent = told;
     note.hidden = false;
   });
   const loadButton = el('button', { textContent: 'Load a backup', onclick: () => load.click() });

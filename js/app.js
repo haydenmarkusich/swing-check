@@ -5,7 +5,7 @@ import { openCamera, recordSwing } from './live.js';
 import { askLevel, watchLevel } from './level.js';
 import { skeleton, headRings, setupLines, handTrail, head, ghost } from './draw.js';
 import { describe, spoken, summed, PROBLEMS, LIVE, METRICS, VIEWS, SHOTS, swingLabel } from './advice.js';
-import { keep, usual, all, setShot, shotOf } from './history.js';
+import { keep, usual, all, setShot, shotOf, loadFile } from './history.js';
 import { drawProgress, showPart } from './progress.js';
 import { drawHome } from './home.js';
 import { stopFigure } from './figure.js';
@@ -84,7 +84,7 @@ function show(name) {
     open(f, 'golfer');
     golfer = { ...who, id: `golfer|${Date.now()}` };
     $('club').value = who.club;
-  });
+  }, loadFile);
   if (name === 'work') { $('clubWork').append($('clubBox')); layout(); }
 }
 function go(name, top = true) { show(name); if (top) scrollTo(0, 0); }
@@ -539,7 +539,8 @@ function closeUp(ctx, w, h) {
 }
 
 function layers() {
-  const pros = rivals(result.view).filter((p) => p.id !== shown && p.id !== golfer?.id);
+  const other = (p) => p.club !== result.club; // swings with the same club are listed first
+  const pros = rivals(result.view).filter((p) => p.id !== shown && p.id !== golfer?.id).sort((a, b) => other(a) - other(b));
   const own = all().filter((e) => e.view === result.view && e.lines && e.id !== entry).reverse();
   const old = own.find((e) => e.id === rival);
   against = pros.find((p) => p.id === rival) ?? (old ? { label: swingLabel(old), values: old.values, frames: unpack(old.lines), own: true } : null);
