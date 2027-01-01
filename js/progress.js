@@ -86,9 +86,9 @@ export function showPart(name, id = null) {
   listed = Math.max(LISTED, list.length - list.indexOf(e));
 }
 
-// box: where to draw. actions: { start } goes to the start screen.
-export function drawProgress(box, { start }) {
-  const again = () => drawProgress(box, { start });
+// box: where to draw. actions: { start } goes to the start screen, { golfers } to the ones to compare with.
+export function drawProgress(box, { start, golfers }) {
+  const again = () => drawProgress(box, { start, golfers });
   const swings = history.all();
   const load = el('input', { type: 'file', accept: '.json,application/json', hidden: true });
   const said = el('p', { className: 'notice', hidden: true });
@@ -130,6 +130,7 @@ export function drawProgress(box, { start }) {
 
   box.replaceChildren(head, said, choice('Part of your progress', PARTS, part, go),
     el('div', { className: 'filters' }, views.length > 1 ? pickView : null, clubs.length > 1 ? pickClub : null),
+    part === 'compare' ? el('button', { className: 'wide', textContent: 'Add a golfer to compare with', onclick: golfers }) : '',
     part === 'compare' ? compareTwo(chosen, view) ?? el('p', { className: 'lead', textContent: 'There are no saved lines for these swings, so there’s nothing to compare yet.' })
       : part === 'swings' ? swingList(chosen, go, again, loadButton) : trends(chosen, inView, club), load);
   if (opened) document.getElementById('opened')?.scrollIntoView({ block: 'center' });

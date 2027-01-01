@@ -2,7 +2,8 @@
 import { METRICS, VIEWS, swingLabel } from './advice.js';
 import { skeleton, head, ghost } from './draw.js';
 import { el } from './dom.js';
-import { PROS, MARKS, LAST, poseAt, unpack } from './lines.js';
+import { rivals } from './golfers.js';
+import { MARKS, LAST, poseAt, unpack } from './lines.js';
 
 const NAMES = ['Setup', 'Top', 'Impact', 'Finish'];
 const PLACE = { x: 0.36, y: 0.93, size: 0.62 }; // in canvas heights: middle, feet near the bottom
@@ -20,7 +21,7 @@ export function compareTwo(swings, view) {
   if (!own.length) return null;
   if (latest !== own[0].id) { latest = own[0].id; if (!keep) picked = [null, null]; }
   keep = false;
-  const pros = PROS.filter((p) => p.view === view);
+  const pros = rivals(view);
   const find = (id) => own.find((e) => e.id === id) ?? pros.find((p) => p.id === id);
   // To start with: the newest swing against the oldest one with the same club, or a pro if it's the only one.
   const newest = own.find((e) => e.id === picked[0]) ?? own[0];
@@ -66,7 +67,7 @@ export function compareTwo(swings, view) {
     const select = el('select', { onchange: () => {
       pair[n] = find(select.value); picked = pair.map((s) => s.id); kept = pair.map(frames);
       describe(); show(at);
-    } }, group('Your swings', own), withPros && pros.length ? group('A pro', pros) : null);
+    } }, group('Your swings', own), withPros && pros.length ? group('Golfers', pros) : null);
     select.value = pair[n].id;
     return el('label', { className: `club ${n ? 'second' : 'first'}` }, el('span', { textContent: name }), select);
   };

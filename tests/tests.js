@@ -4,7 +4,8 @@ import { findMoments, measure, fillGaps, blend, splitAtCuts, turningPoints, fini
 import { describe, spoken, drillFor, METRICS, VIEWS } from '../js/advice.js';
 import { consistency, goodShots, goalProgress, inRange } from '../js/insights.js';
 import { steady, follow } from '../js/steady.js';
-import { trend } from '../js/history.js';
+import { trend, backup, restore } from '../js/history.js';
+import { added, addGolfer, removeGolfer, rivals } from '../js/golfers.js';
 import { PROS, makePro, fitted, standing, linesOf, pack, unpack, isPacked } from '../js/lines.js';
 
 const out = document.getElementById('out');
@@ -354,6 +355,21 @@ test('a goal counts swings since it was set, against the good range', () => {
   same(p.swings, 10, 'swings'); same(p.hits, 10, 'hits'); same(p.before, 30, 'before'); same(p.now, 15, 'now');
   same(inRange('head', 20.4, 'iron'), true, 'rounds like the screen'); same(inRange('stance', 1.2, ''), null, 'no club');
   for (const k of Object.keys(METRICS)) for (const v of [0, 1000, undefined]) same(drillFor(k, v, METRICS[k].good('iron')).length, 2, `drill for ${k}`);
+});
+test('added golfers are kept, offered first, backed up, and checked', () => {
+  const before = localStorage.getItem('golfers'), goalBefore = localStorage.getItem('goal'), swingsBefore = localStorage.getItem('swings');
+  try {
+    localStorage.removeItem('golfers');
+    const g = { id: 'g1', name: '  A golfer ', club: 'iron', view: 'front', values: { tempo: 3.123, bend: 30 }, lines: pack(PROS[0].frames) };
+    same(addGolfer(g), true, 'kept'); same(JSON.stringify(added()[0].values), '{"tempo":3.12}', 'only this view’s numbers');
+    same(rivals('front')[0].label, 'A golfer, iron', 'first'); same(rivals('side').some((x) => x.id === 'g1'), false, 'other view');
+    same(addGolfer({ ...g, club: 'driver' }) && added().length, 1, 'same id replaces');
+    same(addGolfer({ ...g, id: 'g2', lines: '<img>' }) || addGolfer({ ...g, id: 'g3', name: ' ' }) || addGolfer({ ...g, id: 'g4', view: 'constructor' }), false, 'bad ones refused');
+    const file = backup(); removeGolfer('g1'); same(added().length, 0, 'removed'); restore(file); same(added()[0].club, 'driver', 'restored');
+    for (let i = 0; i < 23; i++) addGolfer({ ...g, id: `more${i}` });
+    same(addGolfer({ ...g, id: 'extra' }), false, 'a full list refuses more'); same(added().length === 24 && added()[0].id, 'g1', 'and drops nobody');
+    same(addGolfer({ ...g, name: 'Fixed' }) && added().length, 24, 'a full list can still correct one');
+  } finally { for (const [k, v] of [['golfers', before], ['goal', goalBefore], ['swings', swingsBefore]]) if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); }
 });
 test('results read well out loud', () => {
   const { r } = read({ head: 0.4 }), told = describe(r, true), text = spoken(told, 'head');

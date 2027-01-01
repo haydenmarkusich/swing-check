@@ -3,14 +3,15 @@ import { trackSwing, readRecording, clipLength } from './pose.js';
 import { MOMENTS, CLUBS, measure, indexAt, blend } from './swing.js';
 import { openCamera, recordSwing } from './live.js';
 import { skeleton, headRings, setupLines, head, ghost } from './draw.js';
-import { describe, spoken, summed, PROBLEMS, LIVE, METRICS, SHOTS, swingLabel } from './advice.js';
+import { describe, spoken, summed, PROBLEMS, LIVE, METRICS, VIEWS, SHOTS, swingLabel } from './advice.js';
 import { keep, usual, all, setShot, shotOf } from './history.js';
 import { drawProgress, showPart } from './progress.js';
 import { drawHome } from './home.js';
 import { stopFigure } from './figure.js';
-import { PROS, fitted, standing, linesOf, pack, unpack } from './lines.js';
+import { fitted, standing, linesOf, pack, unpack } from './lines.js';
 import { newSession, addSwing, drawPractice } from './practice.js';
 import { goal, setGoal } from './goal.js';
+import { rivals, addGolfer, drawGolfers } from './golfers.js';
 import { speak, wakeVoice, voiceOn, setVoice, canSpeak } from './voice.js';
 import { videoWithLines } from './share.js';
 import { giveFile, swingFile } from './save.js';
@@ -23,7 +24,8 @@ const NAMES = { setup: 'Setup', top: 'Top', impact: 'Impact', finish: 'Finish' }
 const MAX_CLIP = 60; // seconds that can be checked at once
 
 let url = null, file = null, clip = null, swing = null, result = null, job = null;
-let source = 'upload'; // 'upload', 'example', 'live' or 'session'
+let source = 'upload'; // 'upload', 'example', 'golfer', 'live' or 'session'
+let golfer = null;     // who's being added to compare with: { id, name, club }
 let entry = null;      // this swing's id in the progress history
 let planned = 0;       // for a live recording: how many seconds at the end hold the swing
 let bare = false;      // only the lines, on black
@@ -46,7 +48,8 @@ const savedClub = () => (CLUBS[saved.get()] ? saved.get() : '');
 $('club').append(new Option('Choose a club', ''), ...Object.entries(CLUBS).map(([k, c]) => new Option(c.name, k)));
 $('club').value = savedClub();
 $('club').addEventListener('change', () => {
-  if (source !== 'example') saved.set($('club').value);
+  if (golfer) golfer.club = $('club').value;
+  else if (source !== 'example') saved.set($('club').value);
   if (live && session) session.club = $('club').value; // from the next swing on
   if (swing) refresh(swing.moments); // the tracking doesn't change, only how it's judged
 });
@@ -57,16 +60,16 @@ $('file').addEventListener('change', () => { const f = $('file').files[0]; $('fi
 
 /* ---------- moving between screens ---------- */
 
-const TAB = { pick: 'check', film: 'check', practice: 'practice', progress: 'progress' };
+const TAB = { pick: 'check', film: 'check', golfers: 'check', practice: 'practice', progress: 'progress' };
 const START = { check: 'pick', practice: 'practice', progress: 'progress' };
 const workTab = () => (source === 'session' ? 'practice' : 'check'); // where the open swing belongs
 let tab = 'check';
 
 function show(name) {
-  for (const id of ['pick', 'film', 'work', 'practice', 'progress']) $(id).hidden = id !== name;
+  for (const id of ['pick', 'film', 'golfers', 'work', 'practice', 'progress']) $(id).hidden = id !== name;
   tab = TAB[name] ?? workTab();
   for (const b of $('tabs').children) { if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
-  $('again').hidden = !['work', 'film'].includes(name);
+  $('again').hidden = !['work', 'film', 'golfers'].includes(name);
   document.body.dataset.screen = name;
   stopFigure();
   if (name === 'pick') {
@@ -74,7 +77,12 @@ function show(name) {
     drawHome(all(), { practice: () => go('practice'), trends: () => { showPart('trends'); go('progress'); }, swing: (id) => { showPart('swings', id); go('progress', false); } });
   }
   if (name === 'practice') drawPractice($('practice'), session, $('clubBox'), { watch, start: () => goLive('session'), more: () => goLive('more') });
-  if (name === 'progress') drawProgress($('progress'), { start: () => go('pick') });
+  if (name === 'progress') drawProgress($('progress'), { start: () => go('pick'), golfers: () => go('golfers') });
+  if (name === 'golfers') drawGolfers($('golfers'), (who, f) => {
+    open(f, 'golfer');
+    golfer = { ...who, id: `golfer|${Date.now()}` };
+    $('club').value = who.club;
+  });
   if (name === 'work') { $('clubWork').append($('clubBox')); layout(); }
 }
 function go(name, top = true) { show(name); if (top) scrollTo(0, 0); }
@@ -91,10 +99,11 @@ $('tabs').addEventListener('click', (e) => {
 });
 $('again').addEventListener('click', () => {
   if ($('work').hidden) return go('pick');
-  const back = START[workTab()];
+  const back = golfer ? 'golfers' : START[workTab()];
   clear(); go(back);
 });
 $('toFilm').addEventListener('click', () => go('film'));
+$('toGolfers').addEventListener('click', () => go('golfers'));
 
 let shown = ''; // which pro swing an example is, so it isn't compared with itself
 // The examples go through exactly the same steps as anyone's own video.
@@ -126,7 +135,7 @@ function clear() {
   shown = '';
   known = made = null;
   source = 'upload';
-  entry = null;
+  entry = golfer = null;
   $('layers').hidden = $('proNote').hidden = $('fix').hidden = true;
   $('stage').classList.remove('bare');
   $('club').value = savedClub();
@@ -386,7 +395,7 @@ async function check() {
     const found = await (fromCamera ? readRecording : trackSwing)(video, clip, report, mine.signal);
     mine.signal.throwIfAborted();
     // The same part of the same file is the same swing, so checking it again doesn't add it twice.
-    entry = source === 'example' ? null : source === 'live' ? `live|${Date.now()}`
+    entry = source === 'example' || source === 'golfer' ? null : source === 'live' ? `live|${Date.now()}`
       : `${file.name}|${file.size}|${file.lastModified}|${found.frames[found.moments.impact].t.toFixed(0)}`;
     const measured = measure(found.frames, found.moments, $('club').value, found.slowdown);
     swing = found; result = measured;
@@ -515,7 +524,7 @@ function closeUp(ctx, w, h) {
 }
 
 function layers() {
-  const pros = PROS.filter((p) => p.view === result.view && p.id !== shown);
+  const pros = rivals(result.view).filter((p) => p.id !== shown && p.id !== golfer?.id);
   const own = all().filter((e) => e.view === result.view && e.lines && e.id !== entry).reverse();
   const old = own.find((e) => e.id === rival);
   against = pros.find((p) => p.id === rival) ?? (old ? { label: swingLabel(old), values: old.values, frames: unpack(old.lines), own: true } : null);
@@ -525,13 +534,13 @@ function layers() {
   $('stage').classList.toggle('bare', bare);
   $('pro').hidden = !pros.length && !own.length;
   $('pro').replaceChildren(new Option(against ? 'Stop comparing' : 'Compare', ''), ...[
-    pros.length && group('A pro', pros.map((p) => new Option(p.label, p.id))),
+    pros.length && group('Golfers', pros.map((p) => new Option(p.label, p.id))),
     own.length && group('Your swings', own.map((e) => new Option(swingLabel(e), e.id)))].filter(Boolean));
   $('pro').value = against ? rival : '';
   $('proNote').hidden = !against;
   $('proNote').textContent = against?.own
     ? `Purple is your swing from ${against.label}, fitted to this video and timed to this swing. It’s fairest if you filmed both from the same spot.`
-    : 'Purple is the pro, fitted to your size and timed to your swing. It’s a guide, not a target: bodies, clubs and camera angles differ.';
+    : `Purple is ${against?.mine ? against.name : 'the pro'}, fitted to your size and timed to your swing. It’s a guide, not a target: bodies, clubs and camera angles differ.`;
 }
 $('bare').addEventListener('click', () => { bare = !bare; layers(); paint(video.currentTime); });
 $('pro').addEventListener('change', () => { rival = $('pro').value; showResults(); paint(video.currentTime); });
@@ -561,6 +570,8 @@ function showResults() {
   place = standing(swing.calm, swing.moments.setup);
   const fromCamera = source === 'live' || source === 'session';
   const kept = entry && store(entry, result, swing);
+  const ready = golfer && (result.view === 'front' || result.view === 'side') && addGolfer({ ...golfer, view: result.view, lines: pack(linesOf(swing.calm, swing.moments, result)),
+    values: Object.fromEntries(VIEWS[result.view].metrics.filter((k) => !['angle', 'unsure'].includes(result[k]?.grade)).map((k) => [k, result[k]?.value])) });
   layers();
   const { list, focus } = describe(result, fromCamera);
   const opened = new Set([...$('results').querySelectorAll('details[open]')].map((d) => d.dataset.id));
@@ -588,6 +599,13 @@ function showResults() {
     el('button', { className: 'main', textContent: 'Check your own swing', onclick: () => { clear(); go('pick'); } }));
 
   const measured = list.some((m) => !['angle', 'unsure', 'club'].includes(m.grade));
+  const who = golfer && el('div', { className: 'card finding' },
+    el('p', { className: 'eyebrow', textContent: golfer.name }),
+    el('h2', { textContent: ready ? 'Ready to compare' : 'This one can’t be used' }),
+    el('p', { textContent: ready ? `Play it through first. If the lines follow the body well, it’s good to go: open one of your ${VIEWS[result.view].name.toLowerCase()} swings and tap Compare. If they don’t, remove it and try a clearer video.`
+      : result.view === 'front' || result.view === 'side' ? 'There’s no room left to save it on this device. Remove a golfer you don’t need, then try again.'
+      : 'It needs to be filmed straight from the front or the side. Try another video.' }),
+    el('button', { textContent: 'Back to golfers', onclick: () => { clear(); go('golfers'); } }));
   const top = el('div', { className: `card finding ${focus ? '' : 'fine'}` },
     el('p', { className: 'eyebrow', textContent: focus ? 'Work on this first' : source === 'example' ? 'What it found' : 'Your swing' }),
     el('h2', { textContent: focus ? focus.title : result.view !== 'front' && result.view !== 'side' ? 'Film from the front or side for a full check' : measured ? 'Nothing big stands out' : 'Not enough to go on' }),
@@ -625,15 +643,15 @@ function showResults() {
   const actions = el('div', { className: 'card list' },
     action('share', 'Save or share with lines', makeVideo),
     fromCamera ? action('save', 'Save the plain video', () => giveFile(swingFile(file))) : null,
-    source === 'upload' ? action('cut', 'Check another swing in this video', pickPart) : null,
+    source === 'upload' || golfer ? action('cut', 'Check another swing in this video', pickPart) : null,
     action('adjust', 'Fix a moment in the wrong place', () => { $('fix').hidden = false; video.pause(); $('viewer').scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
   const videoNote = el('div', { id: 'videoNote' });
   const shot = kept && el('div', { className: 'shot' }, el('h3', { textContent: 'How did the shot go?' }),
     choice('How did the shot go?', SHOTS, shotOf(entry), (v) => { setShot(entry, shotOf(entry) === v ? undefined : v); showResults(); }));
 
   $('results').replaceChildren(...[
-    result.view !== 'front' && result.view !== 'side' && el('p', { className: 'notice', textContent: result.view === 'behind' ? 'This looks filmed from behind the golfer’s back, so tempo is the only thing that can be measured.' : 'This looks filmed from halfway between the front and the side, so tempo is the only thing that can be measured.' }),
-    top, aimed, shot, rows, key, again, videoNote, actions, guide, about, kept && el('p', { className: 'small', textContent: 'Saved to your progress.' })].filter(Boolean));
+    !golfer && result.view !== 'front' && result.view !== 'side' && el('p', { className: 'notice', textContent: result.view === 'behind' ? 'This looks filmed from behind the golfer’s back, so tempo is the only thing that can be measured.' : 'This looks filmed from halfway between the front and the side, so tempo is the only thing that can be measured.' }),
+    who || top, aimed, shot, rows, key, again, videoNote, actions, guide, about, kept && el('p', { className: 'small', textContent: 'Saved to your progress.' })].filter(Boolean));
   videoReady();
 }
 

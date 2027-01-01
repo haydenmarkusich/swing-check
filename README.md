@@ -20,11 +20,21 @@ The ranges are starting points based on common coaching advice. They are all in 
 
 ## Lines only, and comparing swings
 
-After a check, "Lines only" hides the video and shows the body lines on black. "Compare with" puts another swing's lines behind yours: one of your past swings, or a real LPGA pro's. They're fitted to your body size and feet position, mirrored if you're left-handed, and timed to your setup, top, impact and finish. Each result then also shows the other swing's number. The pro has iron and driver swings from the front and side.
+After a check, "Lines only" hides the video and shows the body lines on black. "Compare with" puts another swing's lines behind yours: one of your past swings, a golfer you added, or a real LPGA pro's. They're fitted to your body size and feet position, mirrored if you're left-handed, and timed to your setup, top, impact and finish. Each result then also shows the other swing's number. The pro has iron and driver swings from the front and side.
 
 "Compare" in Progress plays any two saved swings together without needing the videos.
 
-To add a pro swing, open `/tests/make-pro.html`, pick a video, and paste the line it makes into `js/pro-data.js`. Only use videos whose license allows it, and slow motion works best: at normal speed the hands blur and can't be followed well enough to be a guide.
+### Adding a golfer you admire
+
+Tap "Golfers to compare with" on the Check screen, enter a name and club, and choose a video of their swing. The app turns it into lines, which then show up in Compare for swings from the same view. Add one from the front and one from the side to cover both. Slow motion from one still camera works best, and TV clips that cut, zoom or follow the ball often won't work.
+
+The lines stay in that browser, aren't counted in your own progress, and are included in a backup. The video isn't kept. Up to 24 golfers can be added.
+
+No famous golfers are built in, because no footage of them was found with a license that allows it. Don't add swings made from TV or tour footage to this repository.
+
+### Adding a built-in pro
+
+To add a swing everyone gets, open `/tests/make-pro.html`, pick a video, and paste the line it makes into `js/pro-data.js`. Only use videos whose license allows it, and slow motion works best: at normal speed the hands blur and can't be followed well enough to be a guide.
 
 Height isn't asked for because it wouldn't change anything: every number is an angle, a ratio, or a share of the golfer's own body.
 
@@ -68,7 +78,7 @@ From the front, face the golfer's chest. From the side, stand behind the hands a
 
 ## Progress
 
-Every swing you check is added to Progress. Trends has a chart for each measurement, Compare plays two swings together, and Swings lists them all. The numbers and body lines are kept in the browser's local storage, and no video. The newest 300 swings keep their lines (about 4 KB each). Swings checked before lines were saved only have numbers. Checking the same video again adds the lines. "Save a backup" writes them to a file with your shot marks and goal, and "Load a backup" adds them on another device.
+Every swing you check is added to Progress. Trends has a chart for each measurement, Compare plays two swings together, and Swings lists them all. The numbers and body lines are kept in the browser's local storage, and no video. The newest 300 swings keep their lines (about 4 KB each). Swings checked before lines were saved only have numbers. Checking the same video again adds the lines. "Save a backup" writes them to a file with your shot marks, goal and added golfers, and "Load a backup" adds them on another device.
 
 ## Privacy
 
@@ -97,6 +107,7 @@ Everything runs in the browser and no video is uploaded. The MediaPipe library s
 - `js/progress.js`: the progress charts and list of swings
 - `js/lines.js`: turns a swing into lines that can be kept, and fits them over another swing
 - `js/compare.js`: the two-swing viewer in Progress
+- `js/golfers.js`: the golfers you add to compare with
 - `js/pro-data.js`: the pro's body points. from the same video as the examples (CC0)
 - `js/app.js`: the screens
 - `example/`: the example swing and angle photos, by Hut2026 on [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Suvichaya_Vinijchaitham_Golf_Swing_Slow_Mo_2026.webm), public domain (CC0)

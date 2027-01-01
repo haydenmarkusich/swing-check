@@ -1,4 +1,5 @@
 // Keeps the numbers and body lines from past swings in this browser. No video is stored.
+import { added, restoreGolfers } from './golfers.js';
 import { CLUBS } from './swing.js';
 import { METRICS, VIEWS, SHOTS } from './advice.js';
 import { isPacked } from './lines.js';
@@ -59,13 +60,14 @@ export const shotOf = (id) => all().find((e) => e.id === id)?.shot;
 export const remove = (id) => write(all().filter((e) => e.id !== id));
 export const removeAll = () => write([]);
 
-export const backup = () => JSON.stringify({ app: 'swing-check', version: 1, swings: all(), goal: goal() }, null, 1);
+export const backup = () => JSON.stringify({ app: 'swing-check', version: 1, swings: all(), goal: goal(), golfers: added() }, null, 1);
 // Adds the swings from a backup to the ones already here. Returns how many are new, or -1 if it isn't a backup.
 export function restore(text) {
   let data;
   try { data = JSON.parse(text); } catch { return -1; }
   if (data?.app !== 'swing-check' || !Array.isArray(data.swings)) return -1;
   if (!goal()) keepGoal(data.goal);
+  restoreGolfers(data.golfers);
   const before = all();
   return write([...data.swings, ...before]) ? all().length - before.length : -1;
 }

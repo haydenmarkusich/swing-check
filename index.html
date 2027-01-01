@@ -34,6 +34,7 @@
 <link rel="modulepreload" href="js/voice.js">
 <link rel="modulepreload" href="js/insights.js">
 <link rel="modulepreload" href="js/goal.js">
+<link rel="modulepreload" href="js/golfers.js">
 <link rel="modulepreload" href="js/practice.js">
 <link rel="modulepreload" href="js/share.js">
 </head>
@@ -51,6 +52,7 @@
   <symbol id="i-quiet" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M4.5 17.5a9 9 0 1 1 15 0M12 14l4-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="14.500" r="1.800" fill="currentColor"/></symbol>
   <symbol id="i-progress" viewBox="0 0 24 24"><path d="M4 19.500h16M5 15l4.500-5 3.500 3 6-7.500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-golfer" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.500" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 19.500c.4-3.600 2.800-5.500 6-5.500s5.600 1.900 6 5.500M18.500 7.500v6M15.500 10.500h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-camera" viewBox="0 0 24 24"><path d="M3.500 8.500A2 2 0 0 1 5.500 6.500h2L9 4.500h6l1.500 2h2a2 2 0 0 1 2 2v8.500a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12.500" r="3.250" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 14.500V4m0 0L8 8m4-4 4 4M6 11.500v7a1.500 1.500 0 0 0 1.500 1.500h9a1.500 1.500 0 0 0 1.500-1.500v-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
@@ -116,6 +118,7 @@
       </div>
       <div class="card list">
         <button id="toFilm" class="action"><svg><use href="#i-camera"/></svg><span>How to film your swing</span></button>
+        <button id="toGolfers" class="action"><svg><use href="#i-golfer"/></svg><span>Golfers to compare with</span></button>
       </div>
       <p class="small">Videos stay on this device. Nothing is sent anywhere.</p>
     </div>
@@ -146,6 +149,8 @@
     <div id="filmExamples"></div>
     <p class="small">Example photos and video, and the pro’s lines: Hut2026 on Wikimedia Commons, public domain (CC0). The pro isn’t connected with this app.</p>
   </div>
+
+  <div id="golfers" hidden></div>
 
   <div id="work" hidden>
     <div id="viewer">
