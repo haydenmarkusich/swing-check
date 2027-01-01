@@ -6,6 +6,7 @@ import { consistency, goodShots, goalProgress, inRange } from '../js/insights.js
 import { steady, follow } from '../js/steady.js';
 import { trend, backup, restore, all, keep, setShot } from '../js/history.js';
 import { added, addGolfer, removeGolfer, rivals } from '../js/golfers.js';
+import { leaning } from '../js/level.js';
 import { PROS, makePro, fitted, standing, linesOf, pack, unpack, isPacked } from '../js/lines.js';
 
 const out = document.getElementById('out');
@@ -228,6 +229,12 @@ test('live: a leaning phone is noticed, a foot pulled back a little is not', () 
   same(framing(lean(4), 1), 'ready', '4 degrees');
   same(framing(lean(13), 1), 'tilt', '13 degrees');
   same(framing(lean(-13), 1), 'tilt', '13 degrees the other way');
+});
+test('live: the motion sensor shows a leaning phone, whichever way it is held', () => {
+  const held = (deg, back = 0) => { const a = deg * Math.PI / 180, b = back * Math.PI / 180; return [9.8 * Math.sin(a) * Math.cos(b), 9.8 * Math.cos(a) * Math.cos(b), 9.8 * Math.sin(b)]; };
+  for (const way of [0, 90, 180, -90]) for (const off of [-10, -4, 0, 4, 10]) near(leaning(...held(way + off)), Math.abs(off), 0.01, `${way} and ${off}`);
+  near(leaning(...held(7, 30)), 7, 0.01, 'tipped back against a bag');
+  same(leaning(...held(7, 80)), null, 'lying flat'); same(leaning(null, null, null), null, 'no sensor'); same(leaning(0, 0, 0), null, 'no gravity');
 });
 test('live: framing advice', () => {
   const [{ p }] = swing({}), move = (fn) => p.map((q) => ({ ...q, ...fn(q) }));

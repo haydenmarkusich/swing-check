@@ -2,6 +2,7 @@ import { loadTracker, warmUp } from './tracker.js';
 import { trackSwing, readRecording, clipLength, LONG_SIDE } from './pose.js';
 import { MOMENTS, CLUBS, measure, indexAt, blend } from './swing.js';
 import { openCamera, recordSwing } from './live.js';
+import { askLevel, watchLevel } from './level.js';
 import { skeleton, headRings, setupLines, handTrail, head, ghost } from './draw.js';
 import { describe, spoken, summed, PROBLEMS, LIVE, METRICS, VIEWS, SHOTS, swingLabel } from './advice.js';
 import { keep, usual, all, setShot, shotOf } from './history.js';
@@ -215,6 +216,7 @@ function beep(...notes) { // the golfer is too far away to read the phone, so ke
 // it's ended, and 'more' carries on with the last session.
 async function goLive(mode = 'one') {
   if (live) return;
+  const allowed = askLevel();
   wakeVoice();
   try { sound ??= new AudioContext(); sound.resume(); } catch { sound = null; }
   clear();
@@ -231,19 +233,24 @@ async function goLive(mode = 'one') {
   voiceButton();
   $('liveCancel').focus();
   let clipped = null, trouble = null;
+  const level = watchLevel();
   do {
     const mine = live = { cancel: new AbortController(), stop: new AbortController(), again: false };
     $('cameraBox').classList.toggle('mirror', facing === 'user');
     let camera = null;
     trouble = null;
     try {
+      liveStatus(allowed ? 'asking' : 'loading');
+      // One question at a time: this one, then the camera.
+      if (allowed) await Promise.race([allowed, new Promise((r) => mine.cancel.signal.addEventListener('abort', r))]);
+      mine.cancel.signal.throwIfAborted();
       liveStatus('loading');
       camera = await openCamera(facing);
       do {
         mine.stop = new AbortController();
         clipped = await recordSwing({
           stream: camera.stream, video: $('camera'), canvas: $('cameraDraw'), onStatus: liveStatus,
-          cancel: mine.cancel.signal, stop: mine.stop.signal,
+          cancel: mine.cancel.signal, stop: mine.stop.signal, lean: level.lean,
         });
         if (going) { const last = clipped; clipped = null; await sessionSwing(going, last, mine.cancel.signal); }
       } while (going);
@@ -255,6 +262,7 @@ async function goLive(mode = 'one') {
     }
     if (!mine.again) break;
   } while (!clipped);
+  level.stop();
   live = null;
   $('record').hidden = true;
   document.body.classList.remove('recording');
@@ -327,7 +335,7 @@ function liveStatus(status) {
   $('liveTitle').textContent = title; $('liveHelp').textContent = help;
   const ready = status.startsWith('ready'), was = $('liveStatus').className === 'ready';
   $('liveStatus').className = ready || status === 'swing' ? 'ready' : '';
-  $('liveStop').disabled = ['loading', 'checking', 'missed', 'swing'].includes(status);
+  $('liveStop').disabled = ['asking', 'loading', 'checking', 'missed', 'swing'].includes(status);
   $('liveFlip').disabled = status === 'checking';
   if (ready && !was) beep(880);
   if (status === 'swing') beep(660, 990);

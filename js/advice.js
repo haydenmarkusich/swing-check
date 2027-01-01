@@ -227,6 +227,7 @@ export const PROBLEMS = {
 
 // What the live screen says. The first part is large enough to read from the ball.
 export const LIVE = {
+  asking: ['Allow the motion sensor', 'It’s only used to check that the phone is level.'],
   loading: ['Getting ready…', 'The first time can take a minute.'],
   nobody: ['Step into view', 'Show your whole body, from the front or side-on.'],
   feet: ['Show your feet', 'Step back or tilt the camera down.'],
@@ -235,6 +236,7 @@ export const LIVE = {
   side: ['Move to the middle', 'You’re too close to the edge.'],
   turn: ['Move the phone', 'It’s at an in-between angle. Film straight from the front or the side.'],
   tilt: ['Straighten the phone', 'The picture is leaning, which throws off the numbers.'],
+  'tilt-side': ['Straighten the phone', 'It’s leaning, which throws off your body tilt.'],
   ready: ['Ready to swing', 'Front view. It stops by itself after any full swing.'],
   'ready-side': ['Ready to swing', 'Side view. It stops by itself after any full swing.'],
   swing: ['Got it', 'Checking your swing.'],

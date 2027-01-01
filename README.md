@@ -53,7 +53,7 @@ Height isn't asked for because it wouldn't change anything: every number is an a
 
 ## Live recording
 
-Tap Record a swing and lean the phone where it can see you from the front or side. It says when you're in frame, warns you if the phone is leaning or at an in-between angle, beeps when it's ready, stops by itself after a full swing, and plays the swing back in slow motion with the results. "Stop and check" ends it by hand. Tempo from a live recording is rougher than from an uploaded slow-motion video.
+Tap Record a swing and lean the phone where it can see you from the front or side. It says when you're in frame, warns you if the phone is leaning or at an in-between angle, beeps when it's ready, stops by itself after a full swing, and plays the swing back in slow motion with the results. From the side the lean comes from the phone's motion sensor, so iPhones ask to use it. If you say no, everything else still works. "Stop and check" ends it by hand. Tempo from a live recording is rougher than from an uploaded slow-motion video.
 
 ## Practice session
 
@@ -106,6 +106,7 @@ Everything runs in the browser and no video is uploaded. The MediaPipe library s
 - `js/figure.js`: saved swings as moving lines
 - `js/offline.js`, `sw.js`: keep the app on the device
 - `js/live.js`: records from the camera and notices when a swing has finished
+- `js/level.js`: reads the motion sensor to tell whether the phone is leaning
 - `js/practice.js`: the practice screen and session summary
 - `js/voice.js`: reads results out loud
 - `js/share.js`: makes the video with the lines on it
@@ -135,7 +136,7 @@ Everything runs in the browser and no video is uploaded. The MediaPipe library s
 - At the top of the swing the lead shoulder turns under the chin, so the arms are partly guessed there. That's why the lead arm is measured earlier.
 - Slow-motion clips need to be slowed for the whole swing. If the speed changes partway through, tempo will be wrong. The app catches the clear cases, not all of them.
 - A golfer who looks small in the picture can't be followed well. The app says so under 150 pixels from ankles to shoulders.
-- From the side, a phone that leans changes body tilt by the same number of degrees. Live recording only warns about leaning from the front.
+- From the side, a phone that leans changes body tilt by the same number of degrees. Live recording warns about it from 4 degrees, if the phone has a motion sensor and you allow it. An uploaded side video can't be checked for this.
 
 ## Next
 

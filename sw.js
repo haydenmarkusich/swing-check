@@ -2,7 +2,7 @@
 // version, and a new version is downloaded in the background.
 // After changing any file listed here, run stamp.command, which updates the list. tests/ checks that it was done.
 const FILES = {
-  "index.html": "4ae7ed25a3bb",
+  "index.html": "444d195bf3fa",
   "manifest.webmanifest": "40e76e439362",
   "icon.svg": "37d7e7f9a3ed",
   "icon.png": "6d43f3ff319b",
@@ -11,8 +11,8 @@ const FILES = {
   "example/result-side.jpg": "b6530c95bfd3",
   "example/result.jpg": "dd0803e0091c",
   "example/side.jpg": "54ef2cae7128",
-  "js/advice.js": "068a38647530",
-  "js/app.js": "6285af7b042b",
+  "js/advice.js": "f031d9d87b0e",
+  "js/app.js": "1187933d5f9d",
   "js/boot.js": "87156abb3d7b",
   "js/compare.js": "21bb8585250f",
   "js/dom.js": "059bdbfe229d",
@@ -23,8 +23,9 @@ const FILES = {
   "js/history.js": "926f5026742b",
   "js/home.js": "6d273a58ee7b",
   "js/insights.js": "5411c21b7c87",
+  "js/level.js": "6e57f1c0f501",
   "js/lines.js": "4d6f60e80da1",
-  "js/live.js": "f7832c150360",
+  "js/live.js": "f75bcf25603c",
   "js/offline.js": "311d65e33581",
   "js/pose.js": "09fe6a6d2f88",
   "js/practice.js": "64ef8ff34122",

@@ -8,6 +8,7 @@ import { follow } from './steady.js';
 const WATCH = 6;       // seconds of movement kept for spotting a swing
 const RESTART = 20;    // start a fresh recording after this long without a swing
 const MANUAL = 12;     // seconds checked when recording is stopped by hand
+const LEANS = 4, LEVEL = 3; // degrees: warn from the first, and stop warning under the second
 
 export const TYPES = ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1.42E01F', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
 
@@ -51,11 +52,12 @@ export async function openCamera(facing) {
   return { stream, close() { lock?.release().catch(() => {}); for (const track of stream.getTracks()) track.stop(); } };
 }
 
-// Records one swing from an open camera. onStatus gets 'loading', 'swing' or one of the framing() answers.
+// Records one swing from an open camera. onStatus gets 'loading', 'swing', 'tilt-side' or one of the
+// framing() answers. lean() gives the phone's lean in degrees, or null if it can't tell.
 // Aborting `cancel` throws. Aborting `stop` ends the recording and returns what there is.
 // Returns { blob, last }: the clip, and how many seconds at its end hold the swing. It counts from
 // the end because a busy phone can start recording late, but always stops when it's told to.
-export async function recordSwing({ stream, video, canvas, onStatus, cancel, stop }) {
+export async function recordSwing({ stream, video, canvas, onStatus, cancel, stop, lean }) {
   onStatus('loading');
   let recorder;
   try {
@@ -89,8 +91,9 @@ export async function recordSwing({ stream, video, canvas, onStatus, cancel, sto
 
       // Only change the message once the new answer has held for a moment. While the arms are
       // moving the answer can flicker, and a flicker shouldn't be read out or beeped.
-      const ready = status.startsWith('ready') ? status : 'ready';
-      const answer = framing(p, small.width / small.height) ?? ready;
+      const held = /^(ready|tilt)/.test(status) ? status : 'ready';
+      let answer = framing(p, small.width / small.height) ?? held;
+      if (answer === 'ready-side' && lean() > (status === 'tilt-side' ? LEVEL : LEANS)) answer = 'tilt-side';
       if (answer !== next) { next = answer; since = now; }
       if (next !== status && now - since > (next.startsWith('ready') ? 0.5 : 1)) { status = next; onStatus(status); }
 
