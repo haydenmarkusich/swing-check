@@ -13,13 +13,14 @@ export const METRICS = {
   knees: { name: 'Knee bend at setup', format: (v) => `${Math.round(v)}°`, good: () => RANGES.knees.good, noise: 5 },
   posture: { name: 'Posture lost', format: (v) => `${Math.round(v)}°`, good: () => [0, RANGES.posture.good], noise: 3 },
   hips: { name: 'Hips toward the ball', format: (v) => `${Math.round(v)}%`, good: () => [0, RANGES.hips.good], noise: 5 },
+  path: { name: 'Hand path', format: (v) => (Math.round(v) === 0 ? 'On line' : `${Math.abs(Math.round(v))}% ${v > 0 ? 'outside' : 'inside'}`), good: () => RANGES.path.good, noise: 4 },
 };
 export const clubName = (club) => CLUBS[club]?.name ?? 'No club';
 export const dayTime = (at) => new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 export const swingLabel = (e) => `${dayTime(e.at)}${e.club ? `, ${clubName(e.club).toLowerCase()}` : ''}`;
 export const VIEWS = {
   front: { name: 'Front view', metrics: ['tempo', 'stance', 'head', 'sway', 'arm'] },
-  side: { name: 'Side view', metrics: ['tempo', 'bend', 'knees', 'posture', 'hips'] },
+  side: { name: 'Side view', metrics: ['tempo', 'path', 'bend', 'knees', 'posture', 'hips'] },
 };
 
 // How each shot can be marked.
@@ -47,6 +48,10 @@ const DRILLS = {
     high: ['Soften your knees', 'Stand tall, tilt from your hips, then unlock your knees until you feel your weight in the middle of your feet.'],
   },
   posture: { high: ['Stay tilted through the ball', 'Make slow swings with your backside touching a wall or chair. Keep it touching until after you’d hit the ball.'] },
+  path: {
+    low: ['Bring your hands down in front of you', 'Your hands drop a long way behind the line they went back on, which can leave the club stuck. Make slow swings and feel your hands and chest come down together.'],
+    high: ['Let your hands drop first', 'Stop for a second at the top. Then start down by feeling your hands fall toward your back pocket while your chest still faces away from the target. Begin with slow half swings.'],
+  },
   hips: { high: ['Keep your hips back', 'Put a chair just behind you so you touch it at setup. In the downswing, feel your front hip turn back into the chair.'] },
 };
 export function drillFor(key, value, good) {
@@ -158,11 +163,24 @@ export function summed({ list, focus }, goal, say = (value) => value) {
   ].filter(Boolean).map((s) => `${s}.`).join(' ');
 }
 
-function describeSide({ bend, knees, posture, hips }, bar, upTo) {
+function describeSide({ path, bend, knees, posture, hips }, bar, upTo) {
   const outside = (v, [lo, hi]) => (v < lo ? lo - v : Math.max(0, v - hi));
   const low = bend.value < RANGES.bend.good[0], straight = knees.value > RANGES.knees.good[1];
   const make = (id, moment, m, rest) => ({ id, moment, name: METRICS[id].name, grade: m.grade, value: METRICS[id].format(m.value), ...rest });
+  const gap = Math.round(path.value), [inside, outside_] = RANGES.path.good, clue = ' The club isn’t tracked, so this is a clue from your hands, not your club’s exact path.';
+  const route = make('path', 'path', path, {
+    scale: bar(-45, 45, path.value, RANGES.path),
+    text: path.grade === 'unsure' ? 'Your hands weren’t clear enough to follow up and down.'
+      : (gap > outside_ ? `Early in the downswing, your hands were ${gap}% of your upper body length farther out toward the ball than on the way back. ${path.grade === 'work' ? 'That’s what coming over the top looks like.' : 'That leans toward coming over the top.'} Up to ${outside_}% is fine.`
+        : gap < inside ? `Early in the downswing, your hands were ${-gap}% of your upper body length behind the line they went back on. Up to ${-inside}% is fine.`
+          : gap < -2 ? 'Your hands came down a little inside the line they went back on, so you’re not coming over the top.'
+            : 'Your hands came down close to the line they went back on, so you’re not coming over the top.') + clue,
+    drill: DRILLS.path[gap < inside ? 'low' : 'high'],
+    off: gap > outside_ ? gap / outside_ : 1 + (inside - gap) / 10,
+  });
+  if (path.grade === 'unsure') route.value = '–';
   return [
+    route,
     make('bend', 'setup', bend, {
       scale: bar(5, 65, bend.value, RANGES.bend),
       text: `Your upper body tilts forward ${Math.round(bend.value)}° over the ball. About ${RANGES.bend.good[0]}° to ${RANGES.bend.good[1]}° is fine.`,

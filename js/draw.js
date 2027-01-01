@@ -35,6 +35,23 @@ export function setupLines(ctx, start, h) {
   ctx.setLineDash([]);
 }
 
+// Side view: where the hands went back (green) and came down (pink). The whole way is faint, and the part up to
+// frame `at` is solid, so it grows as the swing plays.
+export const BACK_COLOR = '#6ff0b0', DOWN_COLOR = '#ff6fae';
+export function handTrail(ctx, { x, y, setup, peak, impact }, at, h) {
+  const stroke = (a, b, color, width) => {
+    if (b <= a) return;
+    ctx.beginPath(); ctx.moveTo(x[a] * h, y[a] * h);
+    for (let i = a + 1; i <= b; i++) ctx.lineTo(x[i] * h, y[i] * h);
+    ctx.strokeStyle = color; ctx.lineWidth = h * width; ctx.stroke();
+  };
+  ctx.lineCap = ctx.lineJoin = 'round';
+  for (const [a, b, color] of [[setup, peak, BACK_COLOR], [peak, impact, DOWN_COLOR]]) {
+    ctx.globalAlpha = 0.4; stroke(a, b, color, 0.003);
+    ctx.globalAlpha = 1; stroke(a, Math.min(b, at), 'rgb(0 0 0 / .4)', 0.0085); stroke(a, Math.min(b, at), color, 0.0045);
+  }
+}
+
 // Plain rings for the heads, for when there's no picture to see them in.
 export function head(ctx, p, r, h, weight = 1) {
   const q = headOf(p);

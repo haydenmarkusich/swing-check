@@ -1,6 +1,6 @@
 # Swing Check
 
-Checks a golf swing from a video. It tracks the body, finds setup, top, impact and finish, and measures tempo plus four more things from the front, or four from the side. You choose the club, which sets the range for stance width and gives the head a little more room with a driver:
+Checks a golf swing from a video. It tracks the body, finds setup, top, impact and finish, and measures tempo plus four more things from the front, or five from the side. You choose the club, which sets the range for stance width and gives the head a little more room with a driver:
 
 | | What it measures | Good |
 |---|---|---|
@@ -9,6 +9,7 @@ Checks a golf swing from a video. It tracks the body, finds setup, top, impact a
 | Head movement | Furthest the head drifts sideways before impact | under 20% of shoulder width |
 | Sway | How far the hips slide away from the target in the backswing | under 15% of shoulder width |
 | Lead arm | Elbow angle when the arm is level with the ground | 145° or more |
+| Hand path (side) | How far outside the line of the backswing the hands come down, compared with upper body length | 20% inside to 6% outside |
 | Body tilt (side) | How far the upper body tilts forward at setup | 24° to 45° |
 | Knee bend (side) | Knee angle at setup, 180° is straight | 140° to 168° |
 | Posture lost (side) | Tilt lost between setup and impact | up to 6° |
@@ -17,6 +18,16 @@ Checks a golf swing from a video. It tracks the body, finds setup, top, impact a
 The ranges are starting points based on common coaching advice. They are all in `RANGES` and `CLUBS` at the top of `js/swing.js`.
 
 **Try it:** [haydenmarkusich.github.io/swing-check](https://haydenmarkusich.github.io/swing-check/). Tap an example to watch it check a pro. It has three screens: Check, Practice and Progress.
+
+## Over the top
+
+From the side, the app draws where the hands go back (green) and come down (pink). In an over-the-top swing, the hands go out toward the ball as the downswing starts, so the pink line is on the ball side of the green one. Only the first part of the downswing counts, from 90% of the way up down to 55%, because near the ball everyone's hands are farther out than they were going back. The LPGA pro in the examples is on the line with an iron and about 11% inside it with a driver.
+
+The club itself isn't tracked, so this is a clue from the hands and not a measurement of the club's path. The limits are starting points and haven't been tested on many golfers.
+
+## How tempo is timed
+
+Setup, top and impact usually fall between two pictures, so each is worked out from the curve the hands follow (`startOfMove`, `startOfDrop` and `lowest` in `js/swing.js`). Near the top one wrist is often hidden and its reading jumps around, so the app follows whichever reading moves smoothly. At normal speed it also jumps to each picture from setup to impact, because a playing video sometimes hands over the wrong one. Reading the same clip again changes tempo by about 0.1, or 0.2 to 0.3 in a video with 24 or 30 pictures a second. Swings saved before January 2027 were timed a different way, and mostly read lower, especially from the front.
 
 ## Lines only, and comparing swings
 
@@ -87,7 +98,7 @@ Everything runs in the browser and no video is uploaded. The MediaPipe library s
 ## Files
 
 - `js/swing.js`: finds the swing and measures it. No browser code.
-- `js/pose.js`: reads the video. It reads about 30 pictures a second, then every picture from the middle of the backswing to impact
+- `js/pose.js`: reads the video. It reads about 30 pictures a second, then every picture around the downswing
 - `js/tracker.js`, `js/track-worker.js`: the body tracker, in the background where the browser allows it
 - `js/home.js`: the start screen
 - `js/figure.js`: saved swings as moving lines

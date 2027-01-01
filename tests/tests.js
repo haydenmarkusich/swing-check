@@ -1,6 +1,6 @@
 // Draws made-up swings with known tempo, head movement, sway and arm bend, then checks
 // that the analysis reads the same numbers back.
-import { findMoments, measure, fillGaps, blend, splitAtCuts, turningPoints, finishedSwing, framing, SwingError } from '../js/swing.js';
+import { findMoments, measure, median, fillGaps, blend, splitAtCuts, turningPoints, finishedSwing, framing, SwingError } from '../js/swing.js';
 import { describe, spoken, drillFor, METRICS, VIEWS } from '../js/advice.js';
 import { consistency, goodShots, goalProgress, inRange } from '../js/insights.js';
 import { steady, follow } from '../js/steady.js';
@@ -35,7 +35,7 @@ function swing({ fps = 60, wait = 1, back = 0.8, down = 0.27, through = 0.45, af
     const t = i / fps, s = t / slow - wait;
     const b = ease(s / back);                           // 0 at setup, 1 at the top
     const d = s <= back ? 0 : Math.min(1, (s - back) / down) ** 1.6;
-    const f = ease((s - back - down) / through);
+    const f = Math.sin((Math.PI / 2) * Math.min(1, Math.max(0, (s - back - down) / through))); // the hands don't stop at the ball
     const turn = s <= back ? -b * 2.5 : s <= back + down ? -2.5 * (1 - d) : f * 2.5; // hand angle from straight down
     const hips = { x: 0.5 - sway * SH * b * (1 - d), y: 0.55 };
     const neck = { x: 0.5, y: hips.y - T };
@@ -108,6 +108,20 @@ test('a driver gets more room for the head, but only away from the target', () =
   same(withClub({ head: 0.235 }, 'driver').head.grade, 'good', 'driver, back');
   same(withClub({ head: 0.235 }, 'iron').head.grade, 'close', 'iron, back');
   same(withClub({ head: -0.235 }, 'driver').head.grade, 'close', 'driver, forward');
+});
+// The same swing filmed 12 times, with one wrist lost behind the head around the top, as the tracker often does.
+for (const [fps, slow, spread] of [[60, 1, 0.12], [30, 1, 0.25], [60, 4, 0.08]]) test(`tempo hardly changes when the same swing is read again (${fps} fps${slow > 1 ? `, ${slow}x slow` : ''})`, () => {
+  const got = Array.from({ length: 12 }, () => {
+    const f = swing({ fps, slow, noise: 0.003 });
+    for (const { t, p } of f) if (Math.abs(t / slow - 1.84) < 0.1) p[15] = { x: p[15].x + rand() * 0.15, y: p[15].y + rand() * 0.25, v: 0.8 };
+    return measure(f, findMoments(f)).tempo.value;
+  });
+  near(Math.max(...got) - Math.min(...got), 0, spread * 2, 'from lowest to highest'); near(median(got), 2.96, 0.4, 'tempo');
+});
+test('a corrected moment is used as it is, not the worked out time', () => {
+  const { f, m, r } = read({}), top = m.top - 6;
+  const moved = measure(f, { ...m, top, times: { ...m.times, top: undefined } });
+  near(moved.tempo.value, (f[top].t - m.times.setup) / (m.times.impact - f[top].t), 1e-9, 'tempo'); same(moved.tempo.value < r.tempo.value, true, 'lower');
 });
 test('the club does not change tempo, sway or arm', () => {
   const [a, b] = [withClub({ noise: 0 }, 'driver'), withClub({ noise: 0 }, 'wedge')];
@@ -204,7 +218,7 @@ test('live: framing advice', () => {
 
 // Side view, ball to the right unless faces is -1. tilt and knee are degrees at setup. lose is how
 // many degrees of tilt go by impact, and push is how far the hips move to the ball (share of torso).
-function sideSwing({ tilt = 32, knee = 155, lose = 0, push = 0, faces = 1, fps = 60, noise = 0.0015, pan = 0 } = {}) {
+function sideSwing({ tilt = 32, knee = 155, lose = 0, push = 0, over = 0, faces = 1, fps = 60, noise = 0.0015, pan = 0 } = {}) {
   const T = 0.24, frames = [], rad = Math.PI / 180;
   for (let i = 0; i < 3.4 * fps; i++) {
     const t = i / fps, s = t - 1, b = ease(s / 0.8), f = ease((s - 1.07) / 0.45);
@@ -214,7 +228,8 @@ function sideSwing({ tilt = 32, knee = 155, lose = 0, push = 0, faces = 1, fps =
     const half = ((180 - knee) / 2) * rad, kn = { x: foot.x + Math.sin(half) * 0.2, y: foot.y - Math.cos(half) * 0.2 };
     const hip = { x: kn.x - Math.sin(half) * 0.2 + push * T * early, y: kn.y - Math.cos(half) * 0.2 };
     const sh = { x: hip.x + Math.sin(lean) * T, y: hip.y - Math.cos(lean) * T };
-    const hand = { x: sh.x + 0.03 - up * 0.13, y: sh.y + 0.24 - up * 0.38 };
+    const out = s <= 0.8 ? 0 : Math.sin(Math.PI * d) * over * T; // hands swinging out toward the ball on the way down
+    const hand = { x: sh.x + 0.03 - up * 0.13 + out, y: sh.y + 0.24 - up * 0.38 };
     const p = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, v: 1 }));
     for (const [j, q] of [[7, { x: sh.x + 0.05, y: sh.y - 0.08 }], [11, sh], [13, { x: (sh.x + hand.x) / 2, y: (sh.y + hand.y) / 2 }], [15, hand], [23, hip], [25, kn], [27, foot]]) {
       for (const k of [0, 1]) p[j + k] = { x: q.x + (k ? -0.008 : 0.008), y: q.y, v: 1 };
@@ -237,6 +252,18 @@ test('side view: tilt, knees, posture and hips are measured', () => {
   }
   same(readSide({ tilt: 10 }).bend.grade, 'work', 'too upright'); same(readSide({ knee: 179 }).knees.grade, 'work', 'straight legs');
   near(readSide({ pan: 0.03 }).hips.value, 0, 5, 'moving camera');
+});
+test('side view: hands coming down outside the line they went back on are noticed', () => {
+  for (const faces of [1, -1]) for (const fps of [30, 60]) {
+    const on = readSide({ faces, fps }), out = readSide({ faces, fps, over: 0.25 }), in_ = readSide({ faces, fps, over: -0.12 });
+    near(on.path.value, 0, 4, 'on line'); same(on.path.grade, 'good', 'on line');
+    near(out.path.value, 19, 5, 'over the top'); same(out.path.grade, 'work', 'over the top');
+    near(in_.path.value, -9, 4, 'inside'); same(in_.path.grade, 'good', 'inside');
+  }
+  near(readSide({ pan: 0.03 }).path.value, 0, 5, 'moving camera');
+  const told = describe(readSide({ over: 0.25 }));
+  same(told.focus.id, 'path', 'focus'); same(/over the top/.test(told.list[1].text), true, 'words');
+  same(describe(readSide({})).list[1].value.includes('undefined'), false, 'value');
 });
 test('side view: the right advice is shown, and hips moving back is not a fault', () => {
   same(readSide({ push: -0.3 }).hips.value, 0, 'hips back');

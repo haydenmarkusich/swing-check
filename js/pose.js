@@ -8,7 +8,8 @@ const SCAN_FRAMES = 240;  // frames used to find the swing inside a long clip
 const LONG_SIDE = 960;    // frames are shrunk to this before tracking
 const SETTLE = 4;         // looks at a picture after jumping to it, until the reading stops moving
 const CLOSE = 3;          // looks at each picture where the exact moment matters
-const DETAIL = 24;        // a downswing with fewer pictures than this is read again, every frame
+const DETAIL = 48;        // a downswing with fewer pictures than this is read again, every frame
+const EXACT = 30;         // and with fewer than this, by jumping to each one
 const AHEAD = 4;          // pictures that can wait for the tracker while the clip plays on
 
 const points = (found, aspect) => (found ? found.map((q) => ({ x: q.x * aspect, y: q.y, v: q.visibility ?? 1 })) : null);
@@ -177,10 +178,13 @@ export async function trackSwing(video, range, report, signal, { play = true, ed
   await pass(video, tracker, { from, step, fps, frames: read, stride, play }, (k) => k * (stride > 1 ? 0.7 : 1), (s, c, f) => report('track', s, c, f), signal);
   let frames = fillGaps(between(read, from, step)), moments = findMoments(frames, { edited });
   const down = moments.impact - moments.top;
-  if (stride > 1 && down < DETAIL * stride) {
-    const first = Math.max(0, Math.round(moments.top - (moments.top - moments.setup) * 0.6)), end = Math.min(read.length, moments.impact + Math.max(6, Math.round(down * 0.5)));
+  if (down < DETAIL) {
+    // While a clip plays, browsers now and then hand over the next picture under this one's time. In a short
+    // downswing that matters, so there each picture is jumped to, which always gives the right one.
+    // At normal speed the start of the backswing matters as much, so then it's from just before setup.
+    const first = Math.max(0, down < EXACT ? moments.setup - Math.round(down * 0.6) : Math.round(moments.top - (moments.top - moments.setup) * 0.6)), end = Math.min(read.length, moments.impact + Math.max(6, Math.round(down * 0.5)));
     read.fill(null, first, end);
-    await pass(video, tracker, { from, step, fps, frames: read, first, end, looks: CLOSE, play }, (k) => 0.7 + k * 0.3, (s, c, f) => report('track', s, c, f), signal);
+    await pass(video, tracker, { from, step, fps, frames: read, first, end, looks: CLOSE, play: play && down >= EXACT }, (k) => (stride > 1 ? 0.7 + k * 0.3 : 1), (s, c, f) => report('track', s, c, f), signal);
     frames = fillGaps(between(read, from, step));
     moments = findMoments(frames, { edited });
   }

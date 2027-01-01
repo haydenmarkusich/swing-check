@@ -27,6 +27,8 @@ export const RANGES = {
   knees: { good: [140, 168], close: [130, 175] },   // degrees at the knee, 180 is straight
   posture: { good: 6, close: 12 },                  // degrees of that tilt lost by impact
   hips: { good: 12, close: 22 },                    // % of body (hip to shoulder) length moved toward the ball
+  // How far outside the line of the backswing the hands come down, % of body (hip to shoulder) length. Below 0 is inside.
+  path: { good: [-20, 6], close: [-35, 14] },
   // Front view again.
   arm: { good: 145, close: 125 },                   // degrees at the elbow; a straight arm reads 150 to 180 on video
 };
@@ -118,23 +120,36 @@ export function blend(a, b, k) {
   }));
 }
 
-// Both hands are on the club, so frames with the wrists far apart are tracking mistakes.
-// Those are bridged from the good frames around them, then the path is smoothed.
+// Where the hands are in each frame. Both are on the club, but one is often hidden behind the head or the
+// other arm, and its reading jumps about. So each frame offers three answers (halfway, left wrist, right
+// wrist), and the ones used are those that join up into the smoothest path through the whole clip.
+const ONE_HAND = 0.002, APART = 0.05; // what it costs to use one wrist, and to use halfway when the wrists disagree
 function handPath(frames, sigma, torso = torsoLength(frames)) {
-  const hands = frames.map((f) => {
-    const [l, r] = [f.p[POINT.leftWrist], f.p[POINT.rightWrist]];
-    return dist(l, r) < torso * 0.5 ? mid(l, r) : null;
-  });
-  const good = hands.map((h, i) => (h ? i : -1)).filter((i) => i >= 0);
-  if (good.length < frames.length * 0.4) throw new SwingError('no-hands');
-  let n = 0;
-  const path = hands.map((h, i) => {
-    if (h) return h;
-    while (n < good.length - 1 && good[n] < i) n++;
-    const b = hands[good[n]], a = hands[good[Math.max(0, n - 1)]];
-    const from = good[Math.max(0, n - 1)], k = good[n] === from ? 0 : clamp((i - from) / (good[n] - from), 0, 1);
-    return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
-  });
+  const choices = frames.map(({ p }) => { const l = p[POINT.leftWrist], r = p[POINT.rightWrist]; return [mid(l, r), l, r]; });
+  const gap = choices.map(([, l, r]) => dist(l, r) / torso);
+  if (gap.filter((d) => d < 0.5).length < frames.length * 0.4) throw new SwingError('no-hands');
+  const price = (i, k) => (k ? ONE_HAND : APART * gap[i] ** 2);
+  // cost[a][b] is the least it takes to get here with answer a in the frame before and b in this one.
+  let cost = [0, 1, 2].map((a) => [0, 1, 2].map((b) => price(0, a) + price(1, b)));
+  const came = [null, null];
+  for (let i = 2; i < frames.length; i++) {
+    const from = [[], [], []], next = [[], [], []];
+    for (let b = 0; b < 3; b++) for (let c = 0; c < 3; c++) {
+      const now = choices[i][c], last = choices[i - 1][b];
+      let low = Infinity;
+      for (let a = 0; a < 3; a++) {
+        const first = choices[i - 2][a], jolt = ((now.x - 2 * last.x + first.x) ** 2 + (now.y - 2 * last.y + first.y) ** 2) / torso ** 2;
+        if (cost[a][b] + jolt < low) { low = cost[a][b] + jolt; from[b][c] = a; }
+      }
+      next[b][c] = low + price(i, c);
+    }
+    cost = next; came.push(from);
+  }
+  const all = cost.flat(), best = all.indexOf(Math.min(...all)), path = new Array(frames.length);
+  for (let i = frames.length - 1, c = best % 3, b = Math.floor(best / 3); i >= 0; i--) {
+    path[i] = choices[i][c];
+    [b, c] = [i > 1 ? came[i][b][c] : 0, b];
+  }
   const steady = (get) => smooth(path.map((_, i) => median(path.slice(Math.max(0, i - 1), i + 2).map(get))), sigma);
   return { x: steady((h) => h.x), y: steady((h) => h.y) };
 }
@@ -167,6 +182,66 @@ const average = (list, a, b) => {
   return s / (b - a + 1);
 };
 
+// Moments fall between pictures. At normal speed a downswing is only about 15 pictures (or 8), so counting
+// whole ones would move tempo by 10% for being one out. These work out the time in between.
+
+// When a curve passes a level, on its way from frame i to the next.
+const crossing = (frames, curve, i, level) => {
+  const j = Math.min(i + 1, curve.length - 1);
+  return frames[i].t + (frames[j].t - frames[i].t) * clamp((level - curve[i]) / ((curve[j] - curve[i]) || 1), 0, 1);
+};
+
+// The value at x of the straight line that fits these points best.
+function lineBack(xs, ys, x) {
+  const mx = average(xs, 0, xs.length - 1), my = average(ys, 0, ys.length - 1);
+  const slope = xs.reduce((sum, v, i) => sum + (v - mx) * (ys[i] - my), 0) / xs.reduce((sum, v) => sum + (v - mx) ** 2, 0);
+  return my + slope * (x - mx);
+}
+
+// When the hands leave the ball. Their speed says little while they're nearly still, so this goes by how far they
+// are from where they rested, and works back from the first clear part of the move the way startOfDrop does.
+function startOfMove(frames, path, setup, top, hold, torso) {
+  const from = Math.max(0, setup - hold), rest = (list) => median(list.slice(from, setup + 1)), x = rest(path.x), y = rest(path.y);
+  const moved = path.x.map((v, i) => Math.hypot(v - x, path.y[i] - y) / torso), roots = [], when = [];
+  let clear = setup;
+  while (clear < top && moved[clear] < 0.45) clear++;
+  for (let s = 0.28; s < 0.65; s += 0.04) { // 8% to 41% of body (hip to shoulder) length
+    let i = clear - 1;
+    while (i > from && moved[i] > s * s) i--;
+    roots.push(s); when.push(crossing(frames, moved, Math.max(0, i), s * s));
+  }
+  return clamp(lineBack(roots, when, 0), frames[0].t, when[0]);
+}
+
+// When the hands start down. They hover at the top, so the highest frame says little, and the first bit of
+// the drop is lost in the wobble. Something speeding up steadily covers a distance that grows with the
+// square of time, so the clear part of the drop, from a quarter to four fifths, gives a straight line back to the start.
+function startOfDrop(frames, height, top, impact) {
+  const high = median(height.slice(Math.max(0, top - Math.max(1, Math.round((impact - top) * 0.5))), top + 1));
+  const drop = high - height[impact], roots = [], when = [];
+  for (let s = 0.5; s < 0.91; s += 0.03) {
+    const level = high - drop * s * s;
+    let i = impact - 1;
+    while (i > 0 && height[i] < level) i--;
+    roots.push(s); when.push(crossing(frames, height, i, level));
+  }
+  return lineBack(roots, when, 0.063); // just after the very start, when the move can first be seen
+}
+
+// When the hands are lowest: the bottom of a curve (a parabola) through the frames around it.
+function lowest(frames, height, impact, span) {
+  const near = Math.max(2, Math.round(span * 0.25)), S = [0, 0, 0, 0, 0], T = [0, 0, 0];
+  for (let i = Math.max(0, impact - near); i <= Math.min(height.length - 1, impact + near); i++) {
+    const x = frames[i].t - frames[impact].t;
+    for (let k = 0; k < 5; k++) S[k] += x ** k;
+    for (let k = 0; k < 3; k++) T[k] += height[i] * x ** k;
+  }
+  const det = (a, b, c, d, e, f, g, h, i) => a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+  const tilt = det(S[0], T[0], S[2], S[1], T[1], S[3], S[2], T[2], S[4]), bend = det(S[0], S[1], T[0], S[1], S[2], T[1], S[2], S[3], T[2]);
+  const most = (frames[impact].t - frames[Math.max(0, impact - near)].t) / 2;
+  return frames[impact].t + (bend > 0 ? clamp(-tilt / (2 * bend), -most, most) : 0);
+}
+
 // Finds the swing from the path of the hands: high (top of backswing), low (impact),
 // high again on the other side (finish). Compares shapes, not seconds, so it works
 // the same for normal and slow-motion clips.
@@ -178,7 +253,7 @@ export function findMoments(frames, { edited = true } = {}) {
     try {
       const m = findSwing(frames.slice(first, last + 1));
       if (!best || m.score > best.score) {
-        best = { score: m.score, setupFound: m.setupFound, whole: m.whole };
+        best = { score: m.score, setupFound: m.setupFound, whole: m.whole, times: m.times };
         for (const k of MOMENTS) best[k] = m[k] + first;
       }
     } catch (e) { if (!(e instanceof SwingError)) throw e; problem ??= e; }
@@ -226,20 +301,11 @@ function findSwing(frames) {
   const reach = Math.max(2, Math.round(span * 0.4));
   let top = peak(Math.max(0, best.top - reach), Math.min(best.top + reach, best.impact - 1), 1);
   const impact = peak(Math.max(top + 1, best.impact - reach), Math.min(best.impact + reach, best.finish), -1);
-  // Hands can hover at the top, so the highest frame may come well before the downswing.
-  // Two estimates of when the drop began: the end of the hover, and working back from the
-  // speeding-up of the hands (the first 10% of the drop takes nearly as long as the next
-  // 30%). Tracking wobble usually makes these too early, so use the later one.
-  const highest = height[top], drop = highest - height[impact];
-  const lastAbove = (level) => {
-    let i = impact;
-    while (i > top && height[i] < level) i--;
-    return i;
-  };
-  let hover = top;
-  while (hover + 1 < impact && height[hover + 1] >= highest - 0.01) hover++;
-  const early = lastAbove(highest - drop * 0.1), later = lastAbove(highest - drop * 0.4);
-  top = Math.max(hover, Math.round(early - (later - early) * 0.8));
+  const times = { impact: lowest(frames, height, impact, span) };
+  for (let i = 0; i < 2; i++) { // again from the first answer, because the hands may have been highest well before it
+    times.top = startOfDrop(frames, height, top, impact);
+    top = clamp(indexAt(frames, times.top), best.from + 1, impact - 1);
+  }
   let finish = best.finish;
   for (let i = impact; i <= best.finish; i++) if (height[i] >= height[best.finish] - 0.08) { finish = i; break; }
 
@@ -256,9 +322,13 @@ function findSwing(frames) {
     if (Math.max(...speed.slice(Math.max(0, i - hold), i + 1)) <= still) setup = i;
   }
   let setupFound = setup >= 0;
-  if (setup < 0) setup = peak(best.from, top, -1);
+  if (setupFound) for (let i = 0; i < 2; i++) { // again from the first answer, for a better idea of where the hands rest
+    times.setup = startOfMove(frames, path, setup, top, hold, torso);
+    setup = clamp(indexAt(frames, times.setup), best.from, top - 1);
+  }
+  else setup = peak(best.from, top, -1);
   if (setup < 1) setupFound = false; // the clip starts with the hands already moving
-  return { setup, top, impact, finish, setupFound, score: best.score, whole: best.whole };
+  return { setup, top, impact, finish, setupFound, times, score: best.score, whole: best.whole };
 }
 
 const shouldersOf = (p) => mid(p[POINT.leftShoulder], p[POINT.rightShoulder]);
@@ -270,8 +340,34 @@ const elbowOrKnee = (a, b, c) => { // the angle at b
   return deg > 180 ? 360 - deg : deg;
 };
 
+// Side view: where the hands go back and come down. In an over-the-top swing they go out toward the ball as the
+// downswing starts. Near the ball everyone's hands are farther out than they were on the way back, so only the
+// first part counts: from 90% of the way up down to 55%, comparing both directions at the same heights.
+function handsBackAndDown(frames, { setup, top, impact }, facing, torso) {
+  const { x, y } = handPath(frames, Math.max(0.8, (impact - top) * 0.05), torso);
+  const feet = smooth(frames.map((f) => anklesOf(f.p).x), Math.max(1, (impact - top) * 0.3)); // so a slightly moving camera doesn't count
+  let peak = setup;
+  for (let i = setup; i <= impact; i++) if (y[i] < y[peak]) peak = i;
+  const trail = { x, y, setup, peak, impact }, rise = y[setup] - y[peak];
+  if (rise < torso * 0.7 || peak === impact) return { value: 0, grade: 'unsure', at: top, trail };
+  // Where the hands are, out from the feet, when they pass a height between frames i and i + 1.
+  const out = (i, level) => { const k = clamp((level - y[i]) / ((y[i + 1] - y[i]) || 1), 0, 1); return x[i] - feet[i] + (x[i + 1] - feet[i + 1] - x[i] + feet[i]) * k; };
+  const gaps = [];
+  let at = peak;
+  for (let share = 0.9; share > 0.54; share -= 0.05) {
+    const level = y[setup] - rise * share;
+    let back = peak - 1, down = peak;
+    while (back > setup && y[back] < level) back--;
+    while (down < impact - 1 && y[down + 1] < level) down++;
+    gaps.push(((out(down, level) - out(back, level)) * facing / torso) * 100);
+    if (share > 0.69) at = down;
+  }
+  const value = average(gaps, 0, gaps.length - 1);
+  return { value, grade: gradeRange(Math.round(value), RANGES.path), at, trail };
+}
+
 // Side view: how the golfer stands, and whether they keep that shape down to the ball.
-function measureSide(frames, { top, impact }, restOf, torso) {
+function measureSide(frames, { setup, top, impact }, restOf, torso) {
   // The hands hang in front of the hips, which tells us which way the ball is.
   const facing = Math.sign(restOf((p) => mid(p[POINT.leftWrist], p[POINT.rightWrist]).x - hipsOf(p).x)) || 1;
   const tilt = (p) => degrees(Math.atan2((shouldersOf(p).x - hipsOf(p).x) * facing, hipsOf(p).y - shouldersOf(p).y));
@@ -293,7 +389,7 @@ function measureSide(frames, { top, impact }, restOf, torso) {
   posture.grade = grade(Math.round(posture.value), RANGES.posture.good, RANGES.posture.close);
   const hips = { value: Math.max(0, lateOf(reach) - restOf(reach)) };
   hips.grade = grade(Math.round(hips.value), RANGES.hips.good, RANGES.hips.close);
-  return { facing, bend, knees, posture, hips };
+  return { facing, bend, knees, posture, hips, path: handsBackAndDown(frames, { setup, top, impact }, facing, torso) };
 }
 
 // For live recording: has a full swing just finished? Returns when it started and ended, or null.
@@ -359,7 +455,7 @@ const gradeRange = (value, { good, close }) => {
   return shown >= good[0] && shown <= good[1] ? 'good' : shown >= close[0] && shown <= close[1] ? 'close' : 'work';
 };
 
-// moments: frame indexes for setup, top, impact and finish. club: a key of CLUBS, or nothing.
+// moments: frame indexes for setup, top, impact and finish, and the exact times between frames. club: a key of CLUBS, or nothing.
 // slowdown: how many times the video is slowed down, if known.
 export function measure(frames, moments, club, knownSlowdown) {
   const forClub = CLUBS[club] ?? null;
@@ -389,15 +485,18 @@ export function measure(frames, moments, club, knownSlowdown) {
   const target = Math.sign(average(hx, impact, finish) - average(hx, setup, top)) || 1;
   const leadIsLeft = target * restOf((p) => p[POINT.leftShoulder].x - p[POINT.rightShoulder].x) > 0;
 
-  const backswing = frames[top].t - frames[setup].t;
-  const downswing = frames[impact].t - frames[top].t;
+  // The exact times, or the frame itself for a moment someone has corrected.
+  const at = (k) => moments.times?.[k] ?? frames[moments[k]].t;
+  const backswing = at('top') - at('setup');
+  const downswing = at('impact') - at('top');
   const step = (frames[frames.length - 1].t - frames[0].t) / (frames.length - 1);
   const slowdown = knownSlowdown ?? guessSlowdown(downswing);
 
   const tempo = {
     value: backswing / downswing,
-    low: Math.max(0, backswing - step) / (downswing + step),
-    high: span > 1 ? (backswing + step) / (downswing - step) : Infinity,
+    // Each moment is good to about half a picture.
+    low: Math.max(0, backswing - step / 2) / (downswing + step / 2),
+    high: downswing > step ? (backswing + step / 2) / (downswing - step / 2) : Infinity,
     backswing: backswing / slowdown,
     downswing: downswing / slowdown,
     frames: span,

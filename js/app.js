@@ -2,7 +2,7 @@ import { loadTracker, warmUp } from './tracker.js';
 import { trackSwing, readRecording, clipLength } from './pose.js';
 import { MOMENTS, CLUBS, measure, indexAt, blend } from './swing.js';
 import { openCamera, recordSwing } from './live.js';
-import { skeleton, headRings, setupLines, head, ghost } from './draw.js';
+import { skeleton, headRings, setupLines, handTrail, head, ghost } from './draw.js';
 import { describe, spoken, summed, PROBLEMS, LIVE, METRICS, VIEWS, SHOTS, swingLabel } from './advice.js';
 import { keep, usual, all, setShot, shotOf } from './history.js';
 import { drawProgress, showPart } from './progress.js';
@@ -503,6 +503,7 @@ function drawLines(ctx, w, h, t) {
     const p = i === j || !gap ? frames[i].p : blend(frames[i].p, frames[j].p, Math.min(1, Math.max(0, (t - frames[i].t) / gap)));
     const r = place.size * 0.085;
     if (against) ghost(ctx, fitted(against.frames, swing, result, place, t), r, h);
+    if (result.path) handTrail(ctx, result.path.trail, i, h);
     skeleton(ctx, p, h, result.leadIsLeft);
     if (against || (bare && result.view !== 'front')) head(ctx, p, r, h);
     if (against) { /* the setup marks would be too much on top of a second body */ }
@@ -595,7 +596,7 @@ function showResults() {
 
   const guide = source === 'example' && el('div', { className: 'card' },
     el('h3', { textContent: 'This is an example' }),
-    el('p', { textContent: `An LPGA Tour pro, checked the same way as your own swing. ${result.view === 'side' ? 'The dashed lines are the body’s tilt and hip position at setup. Staying close to them means keeping your posture.' : 'The dashed ring is where the head started, and the solid ring is where it is now.'} Tap any number to read more.` }),
+    el('p', { textContent: `An LPGA Tour pro, checked the same way as your own swing. ${result.view === 'side' ? 'The dashed lines are the body’s tilt and hip position at setup. Staying close to them means keeping your posture. The green line is where the hands go back, and the pink line is where they come down.' : 'The dashed ring is where the head started, and the solid ring is where it is now.'} Tap any number to read more.` }),
     el('button', { className: 'main', textContent: 'Check your own swing', onclick: () => { clear(); go('pick'); } }));
 
   const measured = list.some((m) => !['angle', 'unsure', 'club'].includes(m.grade));
@@ -614,7 +615,7 @@ function showResults() {
   const aim = entry && list.find((m) => m.id === goal()?.metric && m.value !== '–');
   const aimed = aim && el('p', { className: 'notice', textContent: `Your goal, ${aim.name.toLowerCase()}: ${aim.value}. ${aim.verdict}.` });
 
-  const where = { top: swing.moments.top, setup: swing.moments.setup, head: result.head.at, sway: result.sway.at, arm: result.arm.at, impact: swing.moments.impact };
+  const where = { top: swing.moments.top, setup: swing.moments.setup, head: result.head.at, sway: result.sway.at, arm: result.arm.at, path: result.path?.at, impact: swing.moments.impact };
   const average = (m) => { // how this compares with the golfer's own recent swings
     const past = entry && m.value !== '–' && usual(entry, result, m.id);
     return past ? el('p', { textContent: `Your average over the last ${past.count} is ${METRICS[m.id].format(past.value)}.` }) : null;
@@ -632,11 +633,12 @@ function showResults() {
       against && m.value !== '–' && m.id in against.values ? el('p', { textContent: `${against.label}: ${METRICS[m.id].format(against.values[m.id])}.` }) : null,
       m.value === '–' ? null : el('button', { textContent: 'Show in video', onclick: () => { jump(where[m.moment]); $('viewer').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } })))));
 
-  const key = el('p', { className: 'small key' }, el('span', { className: 'good-key', textContent: 'Good range' }), el('span', { className: 'lead-key', textContent: 'Lead arm and leg' }), el('span', { className: 'trail-key', textContent: 'Trail arm and leg' }));
+  const key = el('p', { className: 'small key' }, el('span', { className: 'good-key', textContent: 'Good range' }), el('span', { className: 'lead-key', textContent: 'Lead arm and leg' }), el('span', { className: 'trail-key', textContent: 'Trail arm and leg' }),
+    ...(result.path ? [el('span', { className: 'back-key', textContent: 'Hands going back' }), el('span', { className: 'down-key', textContent: 'Hands coming down' })] : []));
 
   const { tempo, slowdown } = result;
   const about = fold('about', 'card extra', el('summary', { textContent: 'How accurate is this?' }),
-    el('p', { textContent: 'Body points are estimated from the picture, so treat the numbers as a guide and compare several swings. Tempo is the least exact: the same swing can read 0.5 higher or lower. The target ranges come from common coaching advice, not from a study of your swing. The club and ball aren’t tracked.' }),
+    el('p', { textContent: 'Body points are estimated from the picture, so treat the numbers as a guide and compare several swings. Tempo is most exact in slow motion. In a normal-speed video it can be off by about 0.3. The target ranges come from common coaching advice, not from a study of your swing. The club and ball aren’t tracked.' }),
     tempo.grade === 'unsure' ? null : el('p', { textContent: `Backswing ${tempo.backswing.toFixed(2)}s, downswing ${tempo.downswing.toFixed(2)}s${slowdown > 1 ? `, assuming the video is slowed down ${slowdown} times` : ''}. Read as a ${result.leadIsLeft ? 'right' : 'left'}-handed swing.` }));
 
   const again = source === 'live' && el('button', { className: 'main', textContent: 'Record another', onclick: () => goLive() });
@@ -709,7 +711,7 @@ function videoReady(trouble) {
 }
 
 function correct(m) {
-  const moments = { ...swing.moments, [m]: indexAt(swing.frames, video.currentTime) };
+  const moments = { ...swing.moments, [m]: indexAt(swing.frames, video.currentTime), times: { ...swing.moments.times, [m]: undefined } };
   if (m === 'setup') moments.setupFound = true;
   try { refresh(moments); $('fixProblem').hidden = true; } catch (e) {
     $('fixProblem').textContent = PROBLEMS[e.code] ?? PROBLEMS.other; $('fixProblem').hidden = false;
