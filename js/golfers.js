@@ -1,16 +1,17 @@
 // Golfers someone adds to compare with. Each is made from a video they choose, and only the body lines
-// and numbers are kept, in this browser. Nothing here comes with the app: see README.md for why.
+// and numbers are kept, in this browser. The ones that come with the app are in golfer-data.js and pro-data.js.
 import { METRICS, VIEWS, clubName } from './advice.js';
 import { CLUBS } from './swing.js';
 import { PROS, isPacked, unpack } from './lines.js';
+import { GOLFERS } from './golfer-data.js';
 import { thumb } from './figure.js';
 import { el } from './dom.js';
 
 const KEY = 'golfers', MOST = 60, LONGEST = 40;
-const IDEAS = ['Rory McIlroy', 'Nelly Korda', 'Scottie Scheffler', 'Tiger Woods, 2000'];
+const OWN = new Set(GOLFERS.map((g) => g.id.replace('tour|', 'golfer|'))); // these came as a file before they were built in
 
 function clean(g) {
-  if (!g || typeof g.id !== 'string' || typeof g.name !== 'string' || !g.name.trim() || !Object.hasOwn(VIEWS, g.view) || !isPacked(g.lines)) return null;
+  if (!g || typeof g.id !== 'string' || OWN.has(g.id) || typeof g.name !== 'string' || !g.name.trim() || !Object.hasOwn(VIEWS, g.view) || !isPacked(g.lines)) return null;
   const values = Object.fromEntries(VIEWS[g.view].metrics.filter((k) => Number.isFinite(g.values?.[k])).map((k) => [k, Math.round(g.values[k] * 100) / 100]));
   return { id: g.id.slice(0, 60), name: g.name.trim().slice(0, LONGEST), club: Object.hasOwn(CLUBS, g.club) ? g.club : '', view: g.view, values, lines: g.lines };
 }
@@ -36,9 +37,11 @@ export function restoreGolfers(list) {
   return fits.length && write([...fits, ...have]) ? fits.length : 0;
 }
 
+const ready = (g) => ({ ...g, label: `${g.name}${g.club ? `, ${clubName(g.club).toLowerCase()}` : ''}`, frames: unpack(g.lines), named: true });
+const builtIn = {}; // by view, unpacked the first time they're needed
 // Everyone there is to compare with in a view, the added ones first: { id, label, club, view, values, frames }.
-export const rivals = (view) => [...added().reverse().filter((g) => g.view === view).map((g) => ({ ...g, label: `${g.name}${g.club ? `, ${clubName(g.club).toLowerCase()}` : ''}`, frames: unpack(g.lines), mine: true })),
-  ...PROS.filter((p) => p.view === view)];
+export const rivals = (view) => [...added().reverse().filter((g) => g.view === view).map(ready),
+  ...(builtIn[view] ??= [...GOLFERS.filter((g) => g.view === view).map(ready), ...PROS.filter((p) => p.view === view)])];
 
 // The screen for adding and removing them. pick({ name, club }, file) checks a video, and load(file) reads
 // a file of golfers and returns what to say about it.
@@ -46,7 +49,6 @@ export function drawGolfers(box, pick, load, told = '') {
   const again = (note) => drawGolfers(box, pick, load, note), list = added().reverse();
   const name = el('input', { type: 'text', id: 'golferName', maxLength: LONGEST, placeholder: 'Name', autocomplete: 'off' });
   name.setAttribute('aria-label', 'Golfer’s name');
-  const ideas = el('div', { className: 'ideas' }, ...IDEAS.map((n) => el('button', { type: 'button', textContent: n, onclick: () => { name.value = n; said.hidden = true; } })));
   const club = el('select', { id: 'golferClub' }, new Option('Which club?', ''), ...Object.entries(CLUBS).map(([k, c]) => new Option(c.name, k)));
   club.setAttribute('aria-label', 'Club in the video');
   const said = el('p', { className: 'notice', hidden: true });
@@ -65,10 +67,13 @@ export function drawGolfers(box, pick, load, told = '') {
   loaded.setAttribute('role', 'status');
 
   box.replaceChildren(el('h2', { textContent: 'Golfers to compare with' }), loaded,
+    el('section', { className: 'card' }, el('h3', { textContent: 'Already included' }),
+      el('p', { textContent: `${[...new Set(GOLFERS.map((g) => g.name))].join(', ')} and an LPGA pro. Open a swing you’ve checked and tap Compare, or go to Progress, then Compare.` }),
+      el('p', { className: 'small', textContent: 'Their lines were measured from videos posted online, and are a rough guide. These golfers aren’t connected with this app.' })),
     el('div', { className: 'film-grid' },
       el('section', { className: 'card' }, el('h3', { textContent: 'Add a golfer' }),
         el('p', { textContent: 'Choose a video of a swing you admire. It becomes lines you can put over your own swing. Everything stays on this device.' }),
-        ideas, el('div', { className: 'row' }, name, club), said, go, file,
+        el('div', { className: 'row' }, name, club), said, go, file,
         el('button', { className: 'wide', textContent: 'Load golfers from a file', onclick: () => many.click() }), many),
       el('ul', { className: 'tips' },
         el('li', {}, el('b', { textContent: 'Use slow motion' }), 'At normal speed the hands blur, and the lines are less exact.'),
@@ -76,6 +81,5 @@ export function drawGolfers(box, pick, load, told = '') {
         el('li', {}, el('b', { textContent: 'Straight from the front or the side' }), 'It’s compared with your swings from the same view. Add one of each to cover both.'))),
     list.length ? el('div', { className: 'card list' }, ...list.map((g) => el('div', { className: 'golfer' }, thumb(unpack(g.lines)),
       el('span', { className: 'swing-name' }, el('b', { textContent: g.name }), el('small', { textContent: `${clubName(g.club)}, ${VIEWS[g.view].name.toLowerCase()}${'tempo' in g.values ? `, ${METRICS.tempo.format(g.values.tempo)}` : ''}` })),
-      (() => { const b = el('button', { textContent: 'Remove', onclick: () => { if (confirm(`Remove ${g.name}?`)) { removeGolfer(g.id); again(); } } }); b.setAttribute('aria-label', `Remove ${g.name}`); return b; })()))) : '',
-    el('p', { className: 'small', textContent: 'An LPGA pro is already included. To compare, open a swing you’ve checked and tap Compare, or go to Progress, then Compare.' }));
+      (() => { const b = el('button', { textContent: 'Remove', onclick: () => { if (confirm(`Remove ${g.name}?`)) { removeGolfer(g.id); again(); } } }); b.setAttribute('aria-label', `Remove ${g.name}`); return b; })()))) : '');
 }

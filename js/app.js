@@ -556,7 +556,7 @@ function layers() {
   $('proNote').hidden = !against;
   $('proNote').textContent = against?.own
     ? `Purple is your swing from ${against.label}, fitted to this video and timed to this swing. It’s fairest if you filmed both from the same spot.`
-    : `Purple is ${against?.mine ? against.name : 'the pro'}, fitted to your size and timed to your swing. It’s a guide, not a target: bodies, clubs and camera angles differ.`;
+    : `Purple is ${against?.named ? against.name : 'the pro'}, fitted to your size and timed to your swing. It’s a guide, not a target: bodies, clubs and camera angles differ.`;
 }
 $('bare').addEventListener('click', () => { bare = !bare; layers(); paint(video.currentTime); });
 $('pro').addEventListener('change', () => { rival = $('pro').value; showResults(); paint(video.currentTime); });

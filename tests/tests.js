@@ -1,11 +1,12 @@
 // Draws made-up swings with known tempo, head movement, sway and arm bend, then checks
 // that the analysis reads the same numbers back.
-import { findMoments, measure, indexAt, median, fillGaps, blend, splitAtCuts, turningPoints, finishedSwing, framing, SwingError } from '../js/swing.js';
+import { findMoments, measure, indexAt, median, fillGaps, blend, splitAtCuts, turningPoints, finishedSwing, framing, SwingError, CLUBS } from '../js/swing.js';
 import { describe, spoken, drillFor, METRICS, VIEWS } from '../js/advice.js';
 import { consistency, goodShots, goalProgress, inRange } from '../js/insights.js';
 import { steady, follow } from '../js/steady.js';
 import { trend, backup, restore, all, keep, setShot } from '../js/history.js';
 import { added, addGolfer, removeGolfer, rivals } from '../js/golfers.js';
+import { GOLFERS } from '../js/golfer-data.js';
 import { leaning } from '../js/level.js';
 import { PROS, makePro, fitted, standing, linesOf, pack, unpack, isPacked } from '../js/lines.js';
 
@@ -414,6 +415,15 @@ test('a goal counts swings since it was set, against the good range', () => {
   same(p.swings, 10, 'swings'); same(p.hits, 10, 'hits'); same(p.before, 30, 'before'); same(p.now, 15, 'now');
   same(inRange('head', 20.4, 'iron'), true, 'rounds like the screen'); same(inRange('stance', 1.2, ''), null, 'no club');
   for (const k of Object.keys(METRICS)) for (const v of [0, 1000, undefined]) same(drillFor(k, v, METRICS[k].good('iron')).length, 2, `drill for ${k}`);
+});
+test('the famous golfers are complete, and a file of them loaded earlier is not listed twice', () => {
+  same(GOLFERS.length, 21, 'swings'); same(new Set(GOLFERS.map((g) => g.id)).size, 21, 'ids');
+  for (const g of GOLFERS) {
+    same(isPacked(g.lines) && Object.hasOwn(CLUBS, g.club) && g.name.length > 0, true, g.id);
+    for (const [k, v] of Object.entries(g.values)) same(VIEWS[g.view].metrics.includes(k) && Number.isFinite(v), true, `${g.id} ${k}`);
+  }
+  for (const view of ['front', 'side']) for (const r of rivals(view)) same(r.view === view && r.frames.length, 77, r.label);
+  same(addGolfer({ ...GOLFERS[0], id: GOLFERS[0].id.replace('tour|', 'golfer|') }), false, 'already built in');
 });
 test('added golfers are kept, offered first, backed up, and checked', () => {
   const before = localStorage.getItem('golfers'), goalBefore = localStorage.getItem('goal'), swingsBefore = localStorage.getItem('swings');

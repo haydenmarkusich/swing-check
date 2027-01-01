@@ -33,7 +33,7 @@ A tempo under 1.2 or over 8 can't be right, so it isn't shown. If a slow-motion 
 
 ## Lines only, and comparing swings
 
-After a check, "Lines only" hides the video and shows the body lines on black. "Compare with" puts another swing's lines behind yours: one of your past swings, a golfer you added, or a real LPGA pro's. They're fitted to your body size and feet position, mirrored if you're left-handed, and timed to your setup, top, impact and finish. Each result then also shows the other swing's number. The pro has iron and driver swings from the front and side.
+After a check, "Lines only" hides the video and shows the body lines on black. "Compare with" puts another swing's lines behind yours: one of your past swings, a golfer you added, a famous golfer's, or an LPGA pro's. They're fitted to your body size and feet position, mirrored if you're left-handed, and timed to your setup, top, impact and finish. Each result then also shows the other swing's number. The LPGA pro has iron and driver swings from the front and side.
 
 "Compare" in Progress plays any two saved swings together without needing the videos.
 
@@ -45,7 +45,11 @@ The lines stay in that browser, aren't counted in your own progress, and are inc
 
 "Load golfers from a file" adds several at once. The file is a backup, or any JSON in the same shape with an empty `swings` list.
 
-No famous golfers are built in, because no footage of them was found with a license that allows it. Don't add swings made from TV or tour footage to this repository.
+### Famous golfers
+
+Rory McIlroy, Nelly Korda, Scottie Scheffler and Tiger Woods are built in (`js/golfer-data.js`), with driver, iron and wedge from the side and most of them from the front. Missing from the front: Tiger's driver, and Nelly's and Scottie's wedges.
+
+Their lines were measured from slow-motion videos other people posted online, which aren't free to reuse, so no pictures or video from them are in this repository. Six of the swings have no tempo, because the clips didn't look evenly slowed. Tiger's clips are from different years. None of the golfers or video makers are connected with this app. If you're one of them and want something removed, open an issue.
 
 ### Adding a built-in pro
 
@@ -124,6 +128,7 @@ Everything runs in the browser and no video is uploaded. The MediaPipe library s
 - `js/lines.js`: turns a swing into lines that can be kept, and fits them over another swing
 - `js/compare.js`: the two-swing viewer in Progress
 - `js/golfers.js`: the golfers you add to compare with
+- `js/golfer-data.js`: the famous golfers' body lines
 - `js/pro-data.js`: the pro's body points. from the same video as the examples (CC0)
 - `js/app.js`: the screens
 - `example/`: the example swing and angle photos, by Hut2026 on [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Suvichaya_Vinijchaitham_Golf_Swing_Slow_Mo_2026.webm), public domain (CC0)

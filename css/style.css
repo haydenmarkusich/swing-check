@@ -169,8 +169,6 @@ figcaption b, .tips b { display: block; color: var(--text); }
 input[type="text"] { min-width: 0; width: 100%; min-height: 3rem; padding: .5rem 1.125rem; border: 0; border-radius: 999px; background: var(--fill); color: var(--text); font: inherit; font-weight: 600; }
 input::placeholder { color: var(--soft); opacity: 1; }
 #golfers .row select { width: 100%; min-height: 3rem; }
-.ideas { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .75rem; }
-.ideas button { background: var(--tint); color: var(--good); padding-inline: 1rem; font-size: .9375rem; }
 .golfer { display: flex; align-items: center; gap: .875rem; padding: .625rem; }
 #golfers .card, #golfers .tips { margin-bottom: 1rem; }
 
