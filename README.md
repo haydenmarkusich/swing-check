@@ -27,7 +27,9 @@ The club itself isn't tracked, so this is a clue from the hands and not a measur
 
 ## How tempo is timed
 
-Setup, top and impact usually fall between two pictures, so each is worked out from the curve the hands follow (`startOfMove`, `startOfDrop` and `lowest` in `js/swing.js`). Near the top one wrist is often hidden and its reading jumps around, so the app follows whichever reading moves smoothly. At normal speed it also jumps to each picture from setup to impact, because a playing video sometimes hands over the wrong one. Reading the same clip again changes tempo by about 0.1, or 0.2 to 0.3 in a video with 24 or 30 pictures a second. Swings saved before January 2027 were timed a different way, and mostly read lower, especially from the front.
+Setup, top and impact usually fall between two pictures, so each is worked out from the curve the hands follow (`startOfMove`, `startOfDrop` and `lowest` in `js/swing.js`). Near the top one wrist is often hidden and its reading jumps around, so the app follows whichever reading moves smoothly. At normal speed it also jumps to each picture from setup to impact, because a playing video sometimes hands over the wrong one. Reading the same clip again changes tempo by about 0.1, or 0.2 to 0.3 in a video with 24 or 30 pictures a second. Swings saved before January 2027 were timed a different way and mostly read lower, especially from the front. Their tempo is still listed with the swing, but it's left out of charts, averages and goals (`TIMING` in `js/history.js`).
+
+A tempo under 1.2 or over 8 can't be right, so it isn't shown. If a slow-motion video gives a tempo under 2 or over 5.5, the app points out that only part of the swing may be slowed down, which is how phones often save them, and doesn't give advice based on it.
 
 ## Lines only, and comparing swings
 
@@ -131,7 +133,9 @@ Everything runs in the browser and no video is uploaded. The MediaPipe library s
 - The pro comparison is only as good as the camera angle. Filming from a slightly different spot shifts the lines.
 - It's made for full swings, not putts, chips or pitches.
 - At the top of the swing the lead shoulder turns under the chin, so the arms are partly guessed there. That's why the lead arm is measured earlier.
-- Slow-motion clips need to be slowed for the whole swing. If the speed changes partway through, tempo will be wrong.
+- Slow-motion clips need to be slowed for the whole swing. If the speed changes partway through, tempo will be wrong. The app catches the clear cases, not all of them.
+- A golfer who looks small in the picture can't be followed well. The app says so under 150 pixels from ankles to shoulders.
+- From the side, a phone that leans changes body tilt by the same number of degrees. Live recording only warns about leaning from the front.
 
 ## Next
 

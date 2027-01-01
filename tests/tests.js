@@ -1,10 +1,10 @@
 // Draws made-up swings with known tempo, head movement, sway and arm bend, then checks
 // that the analysis reads the same numbers back.
-import { findMoments, measure, median, fillGaps, blend, splitAtCuts, turningPoints, finishedSwing, framing, SwingError } from '../js/swing.js';
+import { findMoments, measure, indexAt, median, fillGaps, blend, splitAtCuts, turningPoints, finishedSwing, framing, SwingError } from '../js/swing.js';
 import { describe, spoken, drillFor, METRICS, VIEWS } from '../js/advice.js';
 import { consistency, goodShots, goalProgress, inRange } from '../js/insights.js';
 import { steady, follow } from '../js/steady.js';
-import { trend, backup, restore } from '../js/history.js';
+import { trend, backup, restore, all, keep, setShot } from '../js/history.js';
 import { added, addGolfer, removeGolfer, rivals } from '../js/golfers.js';
 import { PROS, makePro, fitted, standing, linesOf, pack, unpack, isPacked } from '../js/lines.js';
 
@@ -108,6 +108,31 @@ test('a driver gets more room for the head, but only away from the target', () =
   same(withClub({ head: 0.235 }, 'driver').head.grade, 'good', 'driver, back');
   same(withClub({ head: 0.235 }, 'iron').head.grade, 'close', 'iron, back');
   same(withClub({ head: -0.235 }, 'driver').head.grade, 'close', 'driver, forward');
+});
+test('a tempo that can’t be right is not shown, and a partly slowed video is pointed out', () => {
+  // f at normal speed until a moment, and slowed 8 times after it, as phones often do
+  const slowedFrom = (when, back = 99) => { const f = swing({ fps: 240, noise: 0 }), out = []; let s = 0; while (s < f.at(-1).t) { out.push({ t: out.length / 60, p: f[indexAt(f, s)].p }); s += (s >= when && s < back ? 1 / 8 : 1) / 60; } return out; };
+  const check = (f) => { const r = measure(f, findMoments(f), 'iron'); return { r, told: describe(r) }; };
+  const half = check(slowedFrom(1.45));
+  same(half.r.tempo.partly, true, 'noticed'); same(half.told.focus?.id === 'tempo', false, 'no advice from it'); same(/part of the swing/.test(half.told.list[0].note ?? half.told.list[0].text), true, 'said');
+  const cut = check(slowedFrom(0, 1.9));
+  same(cut.r.tempo.grade, 'unsure', 'impossible'); same(cut.told.list[0].value, '–', 'not shown');
+  same(check(slowedFrom(0)).r.tempo.partly, false, 'all slow is fine'); same(read({}).r.tempo.partly, false, 'normal speed is fine');
+});
+test('a waggle that runs into the swing is not counted as backswing', () => {
+  const f = swing({ wait: 2, noise: 0.002 });
+  for (const { t, p } of f) if (t > 1 && t < 1.95) for (const j of [15, 16]) { const k = Math.sin(Math.PI * (t - 1) / 0.95) * 0.12; p[j] = { ...p[j], x: p[j].x - k, y: p[j].y - k * 0.3 }; }
+  near(f[findMoments(f).setup].t, 2, 0.2, 'setup');
+});
+test('tempos timed the old way are kept but not compared, and a new one replaces it', () => {
+  const before = localStorage.getItem('swings');
+  try {
+    localStorage.setItem('swings', JSON.stringify([{ id: 'a|1', at: '2026-12-30T10:00:00Z', club: 'iron', view: 'front', values: { tempo: 3.1, head: 10 }, shot: 'good' }]));
+    const [e] = all(); same('tempo' in e.values, false, 'not compared'); same(e.olderTempo, 3.1, 'kept'); same(e.values.head, 10, 'others stay');
+    setShot('a|1', 'left'); same(all()[0].olderTempo, 3.1, 'still there after saving');
+    keep('a|1', read({}).r); same(all().length, 1, 'same swing'); near(all()[0].values.tempo, 2.96, 0.4, 'new'); same('olderTempo' in all()[0], false, 'old one gone'); same(all()[0].shot, 'left', 'shot mark stays');
+    setShot('a|1', 'good'); near(all()[0].values.tempo, 2.96, 0.4, 'new one stays');
+  } finally { if (before === null) localStorage.removeItem('swings'); else localStorage.setItem('swings', before); }
 });
 // The same swing filmed 12 times, with one wrist lost behind the head around the top, as the tracker often does.
 for (const [fps, slow, spread] of [[60, 1, 0.12], [30, 1, 0.25], [60, 4, 0.08]]) test(`tempo hardly changes when the same swing is read again (${fps} fps${slow > 1 ? `, ${slow}x slow` : ''})`, () => {

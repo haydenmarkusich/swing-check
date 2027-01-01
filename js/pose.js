@@ -5,7 +5,7 @@ import { steady } from './steady.js';
 
 const MAX_FRAMES = 600;   // most frames tracked in one pass
 const SCAN_FRAMES = 240;  // frames used to find the swing inside a long clip
-const LONG_SIDE = 960;    // frames are shrunk to this before tracking
+export const LONG_SIDE = 960; // frames are shrunk to this before tracking
 const SETTLE = 4;         // looks at a picture after jumping to it, until the reading stops moving
 const CLOSE = 3;          // looks at each picture where the exact moment matters
 const DETAIL = 48;        // a downswing with fewer pictures than this is read again, every frame

@@ -79,12 +79,14 @@ export function describe(r, recorded = false) {
     drill: DRILLS.tempo[tempo.quick ? 'low' : 'high'],
     off: 1 + (tempo.quick ? RANGES.tempo.good[0] - tempo.value : tempo.value - RANGES.tempo.good[1]) / 0.5,
   };
-  if (tempo.grade === 'unsure') { t.value = '–'; t.text = 'The video starts after your swing does, so the backswing can’t be timed. Leave a second of stillness before you start.'; }
+  if (tempo.grade === 'unsure') { t.value = '–'; t.text = tempo.odd ? 'The timing doesn’t add up, so there’s no tempo for this one. Either the video changes speed partway through the swing, or the swing was hard to follow. If your phone slowed down only part of it, edit the video so the whole swing is slow.'
+    : 'The video starts after your swing does, so the backswing can’t be timed. Leave a second of stillness before you start.'; }
+  else if (tempo.partly) t.note = 'This may be wrong. It’s what a video looks like when only part of the swing is slowed down. In your phone’s photo editor, slow down the whole swing, then check it again.';
   else if (tempo.frames < 12) t.note = Number.isFinite(tempo.high)
     ? `Rough reading: the downswing is only ${tempo.frames} frames long, so the real number could be anywhere from ${tempo.low.toFixed(1)} to ${tempo.high.toFixed(1)}. An uploaded slow-motion video is more exact.`
     : 'Rough reading: the downswing is too few frames to time well. An uploaded slow-motion video is more exact.';
   else if (recorded) t.note = 'Rough reading: live video has few frames of the downswing. An uploaded slow-motion video is more exact.';
-  else if (r.view !== 'front') t.note = 'Tempo is less exact from this angle.';
+  else if (r.view !== 'front' && r.view !== 'side') t.note = 'Tempo is less exact from this angle.';
   list.push(t);
 
   const range = CLUBS[r.club]?.stance.good;
@@ -146,7 +148,7 @@ export function describe(r, recorded = false) {
 
   const rank = { work: 2, close: 1 };
   // A borderline tempo from a rough reading isn't solid enough to tell someone to work on it.
-  const focus = list.filter((m) => rank[m.grade] && !(m.id === 'tempo' && m.note && m.grade === 'close')).sort((x, y) => rank[y.grade] - rank[x.grade] || y.off - x.off)[0] ?? null;
+  const focus = list.filter((m) => rank[m.grade] && !(m.id === 'tempo' && m.note && (m.grade === 'close' || tempo.partly))).sort((x, y) => rank[y.grade] - rank[x.grade] || y.off - x.off)[0] ?? null;
   return { list, focus };
 }
 

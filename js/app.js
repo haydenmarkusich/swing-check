@@ -1,5 +1,5 @@
 import { loadTracker, warmUp } from './tracker.js';
-import { trackSwing, readRecording, clipLength } from './pose.js';
+import { trackSwing, readRecording, clipLength, LONG_SIDE } from './pose.js';
 import { MOMENTS, CLUBS, measure, indexAt, blend } from './swing.js';
 import { openCamera, recordSwing } from './live.js';
 import { skeleton, headRings, setupLines, handTrail, head, ghost } from './draw.js';
@@ -22,6 +22,7 @@ const $ = (id) => document.getElementById(id);
 const video = $('video'), draw = $('draw'), seek = $('seek');
 const NAMES = { setup: 'Setup', top: 'Top', impact: 'Impact', finish: 'Finish' };
 const MAX_CLIP = 60; // seconds that can be checked at once
+const SMALL = 150;   // pixels from ankles to shoulders that the tracker needs to follow someone well
 
 let url = null, file = null, clip = null, swing = null, result = null, job = null;
 let source = 'upload'; // 'upload', 'example', 'golfer', 'live' or 'session'
@@ -396,7 +397,7 @@ async function check() {
     mine.signal.throwIfAborted();
     // The same part of the same file is the same swing, so checking it again doesn't add it twice.
     entry = source === 'example' || source === 'golfer' ? null : source === 'live' ? `live|${Date.now()}`
-      : `${file.name}|${file.size}|${file.lastModified}|${found.frames[found.moments.impact].t.toFixed(0)}`;
+      : sameSwing(`${file.name}|${file.size}|${file.lastModified}|`, found.frames[found.moments.impact].t);
     const measured = measure(found.frames, found.moments, $('club').value, found.slowdown);
     swing = found; result = measured;
     showResults();
@@ -411,6 +412,11 @@ async function check() {
     clearTimeout(slow);
     if (job === mine) { job = null; idle(); }
   }
+}
+
+// The id of the swing with its impact at this time in this file: the one it was saved under before, or a new one.
+function sameSwing(name, t) {
+  return all().find((e) => e.id.startsWith(name) && Math.abs(e.id.slice(name.length) - t) < 1)?.id ?? name + t.toFixed(0);
 }
 
 function replay() {
@@ -651,8 +657,11 @@ function showResults() {
   const shot = kept && el('div', { className: 'shot' }, el('h3', { textContent: 'How did the shot go?' }),
     choice('How did the shot go?', SHOTS, shotOf(entry), (v) => { setShot(entry, shotOf(entry) === v ? undefined : v); showResults(); }));
 
+  // How many pixels tall the golfer is, from ankles to shoulders, in the picture the tracker gets.
+  const pixels = place.size * video.videoHeight * Math.min(1, LONG_SIDE / Math.max(video.videoWidth, video.videoHeight));
   $('results').replaceChildren(...[
-    !golfer && result.view !== 'front' && result.view !== 'side' && el('p', { className: 'notice', textContent: result.view === 'behind' ? 'This looks filmed from behind the golfer’s back, so tempo is the only thing that can be measured.' : 'This looks filmed from halfway between the front and the side, so tempo is the only thing that can be measured.' }),
+    pixels < SMALL && el('p', { className: 'notice', textContent: `${golfer ? 'The golfer looks' : 'You look'} small in this video, so the numbers and lines are rough. Film closer, with the whole body just fitting in the picture.` }),
+    !golfer && result.tempo.grade !== 'unsure' && result.view !== 'front' && result.view !== 'side' && el('p', { className: 'notice', textContent: result.view === 'behind' ? 'This looks filmed from behind the golfer’s back, so tempo is the only thing that can be measured.' : 'This looks filmed from halfway between the front and the side, so tempo is the only thing that can be measured.' }),
     who || top, aimed, shot, rows, key, again, videoNote, actions, guide, about, kept && el('p', { className: 'small', textContent: 'Saved to your progress.' })].filter(Boolean));
   videoReady();
 }

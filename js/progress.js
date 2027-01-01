@@ -141,6 +141,7 @@ function trends(chosen, inView, club) {
   const oneClub = club === 'all' ? inView.at(-1).club : club, alike = inView.filter((e) => e.club === oneClub);
   return el('div', {},
     el('div', { className: 'charts' }, consistencyCard(alike, view, oneClub), shotsCard(alike, view, oneClub), ...VIEWS[view].metrics.map((k) => card(k, chosen, club))),
+    chosen.some((e) => 'olderTempo' in e) ? el('p', { className: 'small', textContent: 'Tempo is timed more exactly now, so tempos from before January 2027 aren’t charted. They’re still listed with each swing. Checking the same video again updates it.' }) : '',
     el('p', { className: 'small', textContent: chosen.length < 6 ? 'After 6 swings, each chart also says which way you’re heading.' : 'The shaded part of each chart is the good range. The newest swing is on the right.' }));
 }
 
@@ -155,7 +156,7 @@ function swingList(chosen, go, again, loadButton) {
           el('dl', {}, ...VIEWS[e.view].metrics.filter((k) => k in e.values).flatMap((k) => {
             const ok = inRange(k, e.values[k], e.club);
             return [el('dt', { textContent: METRICS[k].name }), el('dd', {}, METRICS[k].format(e.values[k]), ok == null ? null : el('span', { className: ok ? 'good' : 'work', textContent: ok ? 'In range' : 'Out of range' }))];
-          })),
+          }), ...('olderTempo' in e ? [el('dt', { textContent: 'Tempo, timed the old way' }), el('dd', { textContent: METRICS.tempo.format(e.olderTempo) })] : [])),
           el('div', { className: 'row' },
             e.lines ? el('button', { textContent: 'Compare', onclick: () => { pickSwing(e.id); go('compare'); } }) : null,
             el('button', { textContent: 'Delete', onclick: () => { if (confirm(`Delete the swing from ${dayTime(e.at)}?`)) { history.remove(e.id); again(); } } }))));

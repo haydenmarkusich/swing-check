@@ -44,6 +44,7 @@ export const CLUBS = {
   wedge: { name: 'Wedge', stance: { good: [0.8, 1.2], close: [0.7, 1.4] }, headBack: 0 },
 };
 
+const POSSIBLE_TEMPO = [1.2, 8];   // outside this the swing was misread, or the video changes speed partway
 const TYPICAL_DOWNSWING = 0.26; // seconds, used only to guess how much a clip is slowed down
 const FACE_ON_MIN = 0.45;       // shoulder width / torso length seen by the camera at setup
 const SIDE_ON_MAX = 0.3;        // narrower than this means the camera is side-on
@@ -203,8 +204,8 @@ function lineBack(xs, ys, x) {
 function startOfMove(frames, path, setup, top, hold, torso) {
   const from = Math.max(0, setup - hold), rest = (list) => median(list.slice(from, setup + 1)), x = rest(path.x), y = rest(path.y);
   const moved = path.x.map((v, i) => Math.hypot(v - x, path.y[i] - y) / torso), roots = [], when = [];
-  let clear = setup;
-  while (clear < top && moved[clear] < 0.45) clear++;
+  let clear = top; // the last time they leave for good, so a waggle that runs into the swing isn't counted
+  while (clear > from + 1 && moved[clear - 1] >= 0.45) clear--;
   for (let s = 0.28; s < 0.65; s += 0.04) { // 8% to 41% of body (hip to shoulder) length
     let i = clear - 1;
     while (i > from && moved[i] > s * s) i--;
@@ -290,7 +291,7 @@ function findSwing(frames) {
 
   // Look again with smoothing matched to how many frames the downswing covers.
   const span = best.impact - best.top;
-  const sigma = Math.max(0.8, span * 0.05);
+  const sigma = Math.max(0.5, span * 0.05); // more than this at 30 pictures a second would blur the turn at the top, and tempo would read low
   path = handPath(frames, sigma);
   height = path.y.map((y) => -y / torso);
   const peak = (from, to, sign) => {
@@ -503,7 +504,10 @@ export function measure(frames, moments, club, knownSlowdown) {
   };
   tempo.grade = gradeRange(tempo.value, RANGES.tempo);
   tempo.quick = tempo.value < (RANGES.tempo.good[0] + RANGES.tempo.good[1]) / 2;
-  if (moments.setupFound === false) tempo.grade = 'unsure';
+  // Phones often slow only the middle of a video. Then the two halves of the swing play at different speeds.
+  tempo.partly = knownSlowdown === undefined && slowdown > 1 && (tempo.value < RANGES.tempo.close[0] || tempo.value > RANGES.tempo.close[1]);
+  tempo.odd = tempo.value < POSSIBLE_TEMPO[0] || tempo.value > POSSIBLE_TEMPO[1];
+  if (moments.setupFound === false || tempo.odd) tempo.grade = 'unsure';
 
   // Side-to-side movement since setup, as a share of shoulder width. Positive is toward
   // the target. Measured against the feet so a slightly moving camera doesn't count.

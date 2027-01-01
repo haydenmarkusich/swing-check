@@ -6,6 +6,7 @@ import { isPacked } from './lines.js';
 import { goal, keepGoal } from './goal.js';
 
 const KEY = 'swings', MOST = 1000;
+const TIMING = 2; // goes up when tempo starts being timed differently, so older ones aren't compared with new ones
 const WITH_LINES = 300; // the newest swings that also keep their lines, about 1.3 MB of the 5 MB browsers allow
 
 // Only keeps what a real entry can contain, so a damaged or edited backup can't break anything.
@@ -15,8 +16,12 @@ function clean(e) {
   if (Number.isNaN(at.getTime())) return null;
   const values = {};
   for (const k of VIEWS[e.view].metrics) if (Number.isFinite(e.values[k])) values[k] = Math.round(e.values[k] * 100) / 100;
-  if (!Object.keys(values).length) return null;
-  const entry = { id: e.id.slice(0, 200), at: at.toISOString(), club: Object.hasOwn(CLUBS, e.club) ? e.club : '', view: e.view, values };
+  // A tempo that was timed the old way is kept to look at, but it isn't charted, averaged or compared.
+  const older = e.timing === TIMING ? undefined : values.tempo ?? e.olderTempo;
+  if (older !== undefined) delete values.tempo;
+  if (!Object.keys(values).length && older === undefined) return null;
+  const entry = { id: e.id.slice(0, 200), at: at.toISOString(), club: Object.hasOwn(CLUBS, e.club) ? e.club : '', view: e.view, values, timing: TIMING };
+  if (Number.isFinite(older ?? e.olderTempo) && !('tempo' in values)) entry.olderTempo = Math.round((older ?? e.olderTempo) * 100) / 100;
   if (isPacked(e.lines)) entry.lines = e.lines;
   if (Object.hasOwn(SHOTS, e.shot)) entry.shot = e.shot;
   return entry;
@@ -50,7 +55,7 @@ export function keep(id, result, lines) {
     if (m && Number.isFinite(m.value) && !['angle', 'unsure'].includes(m.grade)) values[k] = m.value;
   }
   const list = all(), old = list.find((e) => e.id === id);
-  const entry = clean({ id, at: old?.at ?? new Date().toISOString(), club: result.club ?? '', view: result.view, values, lines, shot: old?.shot });
+  const entry = clean({ id, at: old?.at ?? new Date().toISOString(), club: result.club ?? '', view: result.view, values, timing: TIMING, lines, shot: old?.shot });
   if (!entry) return false;
   return write([...list.filter((e) => e.id !== id), entry]);
 }
