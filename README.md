@@ -47,9 +47,9 @@ The lines stay in that browser, aren't counted in your own progress, and are inc
 
 ### Famous golfers
 
-Rory McIlroy, Nelly Korda, Scottie Scheffler and Tiger Woods are built in (`js/golfer-data.js`), with driver, iron and wedge from the side and most of them from the front. Missing from the front: Tiger's driver, and Nelly's and Scottie's wedges.
+Rory McIlroy, Nelly Korda, Scottie Scheffler and Tiger Woods are built in (`js/golfer-data.js`), with driver, iron and wedge from the side and the front.
 
-Their lines were measured from slow-motion videos other people posted online, which aren't free to reuse, so no pictures or video from them are in this repository. Six of the swings have no tempo, because the clips didn't look evenly slowed. Tiger's clips are from different years. None of the golfers or video makers are connected with this app. If you're one of them and want something removed, open an issue.
+Their lines were measured from slow-motion videos other people posted online, which aren't free to reuse, so no pictures or video from them are in this repository. Five of the swings have no tempo, because the clips didn't look evenly slowed. Tiger's clips are from different years. None of the golfers or video makers are connected with this app. If you're one of them and want something removed, open an issue.
 
 ### Adding a built-in pro
 

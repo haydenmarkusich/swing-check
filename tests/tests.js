@@ -417,7 +417,7 @@ test('a goal counts swings since it was set, against the good range', () => {
   for (const k of Object.keys(METRICS)) for (const v of [0, 1000, undefined]) same(drillFor(k, v, METRICS[k].good('iron')).length, 2, `drill for ${k}`);
 });
 test('the famous golfers are complete, and a file of them loaded earlier is not listed twice', () => {
-  same(GOLFERS.length, 21, 'swings'); same(new Set(GOLFERS.map((g) => g.id)).size, 21, 'ids');
+  same(GOLFERS.length, 24, 'swings'); same(new Set(GOLFERS.map((g) => g.id)).size, 24, 'ids: each golfer, view and club once');
   for (const g of GOLFERS) {
     same(isPacked(g.lines) && Object.hasOwn(CLUBS, g.club) && g.name.length > 0, true, g.id);
     for (const [k, v] of Object.entries(g.values)) same(VIEWS[g.view].metrics.includes(k) && Number.isFinite(v), true, `${g.id} ${k}`);
