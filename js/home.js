@@ -4,6 +4,7 @@ import { consistency, inRange, goalProgress, ENOUGH } from './insights.js';
 import { goal } from './goal.js';
 import { play, thumb } from './figure.js';
 import { PROS, unpack } from './lines.js';
+import { reminder } from './backup.js';
 import { el, ring, icon } from './dom.js';
 
 const $ = (id) => document.getElementById(id);
@@ -37,6 +38,8 @@ export function drawHome(swings, actions) {
   $('examples').hidden = false;
   (last ? $('filmExamples') : $('homeExamples')).append($('examples'));
 
+  const safe = () => { const note = reminder(safe); $('keepSafe').replaceChildren(...(note ? [note] : [])); $('keepSafe').hidden = !note; };
+  safe();
   const tiles = $('tiles');
   tiles.hidden = !last;
   if (last) {

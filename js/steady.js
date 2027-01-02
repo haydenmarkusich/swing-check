@@ -38,7 +38,7 @@ export function steady(frames, moments, { edited = true } = {}) {
   const span = Math.max(3, moments.impact - moments.top);
   const parts = edited ? splitAtCuts(frames) : [[0, frames.length - 1]]; // never blend across a cut
   frames = joinHands(frames, moments);
-  return parts.flatMap(([a, b]) => (b - a < 4 ? frames.slice(a, b + 1) : steadyPart(frames.slice(a, b + 1), span)));
+  return parts.flatMap(([a, b]) => (b - a < 4 ? frames.slice(a, b + 1) : steadyPart(unswap(frames.slice(a, b + 1)), span)));
 }
 
 const torsoOf = (frames) => median(frames.map(({ p }) => Math.hypot(p[11].x + p[12].x - p[23].x - p[24].x, p[11].y + p[12].y - p[23].y - p[24].y) / 2));
@@ -62,6 +62,26 @@ function joinHands(frames, { setup, finish }) {
     p[bad] = { x: q.x + (good.x - q.x) * share, y: q.y + (good.y - q.y) * share, v: good.v };
     return { t: f.t, p };
   });
+}
+
+// As the body turns through, the tracker can take the left side for the right for a few frames. Feet
+// can't trade places in an instant, so when they seem to, the sides are put back the right way round.
+const SIDES = [['leftAnkle', 'rightAnkle'], ['leftKnee', 'rightKnee'], ['leftHip', 'rightHip'], ['leftShoulder', 'rightShoulder'], ['leftElbow', 'rightElbow'], ['leftWrist', 'rightWrist']].map((pair) => pair.map((k) => POINT[k]));
+const LOOK_BACK = 5, TRADED = 0.5; // frames to compare with, and how much closer (in torso lengths, both feet) trading must be
+export function unswap(frames) {
+  const torso = torsoOf(frames), done = [];
+  const better = (p, [l, r]) => { // how much closer to the last few frames the two points are when traded
+    const was = (j) => ({ x: median(done.slice(-LOOK_BACK).map((f) => f.p[j].x)), y: median(done.slice(-LOOK_BACK).map((f) => f.p[j].y)) });
+    const a = was(l), b = was(r), off = (q, o) => Math.hypot(q.x - o.x, q.y - o.y);
+    return (off(p[l], a) + off(p[r], b) - off(p[l], b) - off(p[r], a)) / torso;
+  };
+  for (const f of frames) {
+    if (done.length < LOOK_BACK || better(f.p, SIDES[0]) < TRADED) { done.push(f); continue; }
+    const p = f.p.slice();
+    for (const [l, r] of SIDES) if (better(f.p, [l, r]) > 0) [p[l], p[r]] = [p[r], p[l]];
+    done.push({ t: f.t, p });
+  }
+  return done;
 }
 
 function steadyPart(frames, span) {

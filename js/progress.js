@@ -5,7 +5,8 @@ import * as history from './history.js';
 import { compareTwo, pickSwing } from './compare.js';
 import { consistency, goodShots, inRange, ENOUGH } from './insights.js';
 import { swingRow } from './home.js';
-import { giveFile } from './save.js';
+import { bothCard } from './both.js';
+import { reminder, saveBackup } from './backup.js';
 import { el, svg, ring, choice } from './dom.js';
 
 const SHOWN = 30; // most recent swings on a chart
@@ -128,7 +129,7 @@ export function drawProgress(box, { start, golfers }) {
   pickView.setAttribute('aria-label', 'Camera view');
   const go = (name) => { part = name; opened = null; listed = LISTED; again(); };
 
-  box.replaceChildren(head, said, choice('Part of your progress', PARTS, part, go),
+  box.replaceChildren(head, said, reminder(again) ?? '', choice('Part of your progress', PARTS, part, go),
     el('div', { className: 'filters' }, views.length > 1 ? pickView : null, clubs.length > 1 ? pickClub : null),
     part === 'compare' ? el('button', { className: 'wide', textContent: 'Add a golfer to compare with', onclick: golfers }) : '',
     part === 'compare' ? compareTwo(chosen, view) ?? el('p', { className: 'lead', textContent: 'There are no saved lines for these swings, so there’s nothing to compare yet.' })
@@ -157,6 +158,7 @@ function swingList(chosen, go, again, loadButton) {
             const ok = inRange(k, e.values[k], e.club);
             return [el('dt', { textContent: METRICS[k].name }), el('dd', {}, METRICS[k].format(e.values[k]), ok == null ? null : el('span', { className: ok ? 'good' : 'work', textContent: ok ? 'In range' : 'Out of range' }))];
           }), ...('olderTempo' in e ? [el('dt', { textContent: 'Tempo, timed the old way' }), el('dd', { textContent: METRICS.tempo.format(e.olderTempo) })] : [])),
+          bothCard(e, history.all()),
           el('div', { className: 'row' },
             e.lines ? el('button', { textContent: 'Compare', onclick: () => { pickSwing(e.id); go('compare'); } }) : null,
             el('button', { textContent: 'Delete', onclick: () => { if (confirm(`Delete the swing from ${dayTime(e.at)}?`)) { history.remove(e.id); again(); } } }))));
@@ -171,8 +173,6 @@ function swingList(chosen, go, again, loadButton) {
       el('div', { className: 'row' }, el('button', { textContent: 'Save a backup', onclick: saveBackup }), loadButton),
       el('button', { className: 'wide', textContent: 'Delete all swings', onclick: () => { if (confirm('Delete every swing in your progress? This can’t be undone.')) { history.removeAll(); again(); } } })));
 }
-
-const saveBackup = () => giveFile(new File([history.backup()], `swing-check-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' }));
 
 // How repeatable the swing is, for one club.
 function consistencyCard(swings, view, club) {

@@ -28,7 +28,9 @@ export const RANGES = {
   posture: { good: 6, close: 12 },                  // degrees of that tilt lost by impact
   hips: { good: 12, close: 22 },                    // % of body (hip to shoulder) length moved toward the ball
   // How far outside the line of the backswing the hands come down, % of body (hip to shoulder) length. Below 0 is inside.
-  path: { good: [-20, 6], close: [-35, 14] },
+  // Wide on purpose: in the 14 pro swings built in, it runs from 32% inside to 19% outside. Two amateur swings that clearly
+  // came over the top read 36% and 38%.
+  path: { good: [-33, 20], close: [-45, 30] },
   // Front view again.
   arm: { good: 145, close: 125 },                   // degrees at the elbow; a straight arm reads 150 to 180 on video
 };
@@ -48,6 +50,9 @@ const POSSIBLE_TEMPO = [1.2, 8];   // outside this the swing was misread, or the
 const TYPICAL_DOWNSWING = 0.26; // seconds, used only to guess how much a clip is slowed down
 const FACE_ON_MIN = 0.45;       // shoulder width / torso length seen by the camera at setup
 const SIDE_ON_MAX = 0.3;        // narrower than this means the camera is side-on
+const NEAR_SIDE = { hands: 0.35, feet: 0.5 }; // up to FACE_ON_MIN it's still a side view if the hands hang at least this far in front of the hips, and the feet look no farther apart than this (in torso lengths)
+const CREEP = 0.06;             // torso lengths the hands may move over one downswing's time while they're resting over the ball
+const ROUGH_PATH = 12;          // with fewer pictures of the downswing than this, the hand path can be off by about 10
 const CUT = 0.4;                // torso lengths the whole body can move in one frame before it must be a video cut
 const ARM_LEVEL = 0.2;          // the lead arm is read when the hands get this close (in torso lengths) to shoulder height
 
@@ -201,7 +206,7 @@ function lineBack(xs, ys, x) {
 
 // When the hands leave the ball. Their speed says little while they're nearly still, so this goes by how far they
 // are from where they rested, and works back from the first clear part of the move the way startOfDrop does.
-function startOfMove(frames, path, setup, top, hold, torso) {
+function startOfMove(frames, path, setup, top, hold, torso, final) {
   const from = Math.max(0, setup - hold), rest = (list) => median(list.slice(from, setup + 1)), x = rest(path.x), y = rest(path.y);
   const moved = path.x.map((v, i) => Math.hypot(v - x, path.y[i] - y) / torso), roots = [], when = [];
   let clear = top; // the last time they leave for good, so a waggle that runs into the swing isn't counted
@@ -211,7 +216,11 @@ function startOfMove(frames, path, setup, top, hold, torso) {
     while (i > from && moved[i] > s * s) i--;
     roots.push(s); when.push(crossing(frames, moved, Math.max(0, i), s * s));
   }
-  return clamp(lineBack(roots, when, 0), frames[0].t, when[0]);
+  // After a slow creep the line points too far back, so the start stays close to when the hands were last seen resting.
+  let i = Math.max(0, indexAt(frames, when[0]));
+  while (i > from && moved[i] > 0.04) i--;
+  const least = final ? frames[i].t - 0.15 * (frames[top].t - frames[i].t) : 0;
+  return clamp(lineBack(roots, when, 0), Math.max(frames[0].t, least), when[0]);
 }
 
 // When the hands start down. They hover at the top, so the highest frame says little, and the first bit of
@@ -317,14 +326,21 @@ function findSwing(frames) {
   });
   const still = Math.max(...speed.slice(top, finish + 1)) * 0.05;
   const hold = Math.max(2, Math.round(span * 0.25));
-  let setup = -1;
-  for (let i = top; i >= best.from && setup < 0; i--) {
-    if (height[i] > height[impact] + 0.5) continue;
-    if (Math.max(...speed.slice(Math.max(0, i - hold), i + 1)) <= still) setup = i;
-  }
+  const resting = (creep) => {
+    for (let i = top; i >= best.from; i--) {
+      if (height[i] > height[impact] + 0.5) continue;
+      const j = Math.max(best.from, i - span);
+      if (Math.max(...speed.slice(Math.max(0, i - hold), i + 1)) <= still && Math.hypot(path.x[i] - path.x[j], path.y[i] - path.y[j]) <= creep * torso) return i;
+    }
+    return -1;
+  };
+  // Some golfers start back so slowly that a pause in the creep looks like rest, so the hands also have to have
+  // stayed in one place for a while. Someone who never settles over the ball is timed from that last pause after all.
+  const pause = resting(Infinity), settled = resting(CREEP);
+  let setup = settled >= 0 && top - settled <= 2 * (top - pause) ? settled : pause;
   let setupFound = setup >= 0;
   if (setupFound) for (let i = 0; i < 2; i++) { // again from the first answer, for a better idea of where the hands rest
-    times.setup = startOfMove(frames, path, setup, top, hold, torso);
+    times.setup = startOfMove(frames, path, setup, top, hold, torso, i === 1);
     setup = clamp(indexAt(frames, times.setup), best.from, top - 1);
   }
   else setup = peak(best.from, top, -1);
@@ -407,6 +423,10 @@ export function finishedSwing(frames) {
   return { from: t('setup'), to: t('finish') };
 }
 
+// Between a clear side view and a front view: is the camera just a little off to the side?
+const nearSide = (p, torso) => Math.abs(mid(p[POINT.leftWrist], p[POINT.rightWrist]).x - mid(p[POINT.leftHip], p[POINT.rightHip]).x) >= torso * NEAR_SIDE.hands
+  && Math.abs(p[POINT.leftAnkle].x - p[POINT.rightAnkle].x) <= torso * NEAR_SIDE.feet;
+
 const LEAN = 9 * Math.PI / 180; // a foot pulled back a little already looks like 4 degrees
 
 // For live recording: is the golfer placed well enough to be measured?
@@ -432,7 +452,15 @@ export function framing(p, aspect) {
     const wide = Math.abs(feet[0].x - feet[1].x);
     return wide > torso * 0.3 && Math.abs(feet[0].y - feet[1].y) > wide * Math.tan(LEAN) ? 'tilt' : 'ready';
   }
-  return Math.abs(across) < torso * SIDE_ON_MAX ? 'ready-side' : 'turn';
+  return Math.abs(across) < torso * SIDE_ON_MAX || (Math.abs(across) < torso * FACE_ON_MIN && nearSide(p, torso)) ? 'ready-side' : 'turn';
+}
+
+// The same readings with the picture turned by some degrees around its middle, for a video that was filmed leaning.
+// Clockwise is positive, as on screen. aspect is the picture's width divided by its height.
+export function turned(frames, deg, aspect) {
+  if (!deg) return frames;
+  const c = Math.cos(deg * Math.PI / 180), s = Math.sin(deg * Math.PI / 180), mx = aspect / 2, my = 0.5;
+  return frames.map((f) => ({ ...f, p: f.p && f.p.map((q) => ({ ...q, x: mx + (q.x - mx) * c - (q.y - my) * s, y: my + (q.x - mx) * s + (q.y - my) * c })) }));
 }
 
 export function indexAt(frames, t) {
@@ -479,7 +507,10 @@ export function measure(frames, moments, club, knownSlowdown) {
   const behind = restOf((p) => p[POINT.leftShoulder].x - p[POINT.rightShoulder].x) < 0;
   const wide = shoulders / torso >= FACE_ON_MIN;
   const faceOn = wide && !behind;
-  const view = faceOn ? 'front' : shoulders / torso < SIDE_ON_MAX ? 'side' : wide ? 'behind' : 'angled';
+  const view = faceOn ? 'front' : shoulders / torso < SIDE_ON_MAX || (!wide && rest.filter((f) => nearSide(f.p, torso)).length > rest.length / 2) ? 'side' : wide ? 'behind' : 'angled';
+  // From the front the feet are level, so a slope between them means the picture leans. In degrees.
+  const slope = restOf((p) => degrees(Math.atan2(p[POINT.leftAnkle].y - p[POINT.rightAnkle].y, p[POINT.leftAnkle].x - p[POINT.rightAnkle].x)));
+  const leaning = faceOn && Math.abs(slope) * Math.PI / 180 > LEAN && Math.abs(slope) < 30 ? Math.round(slope) : 0;
 
   // The hands travel toward the target after impact, which tells us which way that is.
   const hx = handPath(frames, 1).x;
@@ -564,8 +595,9 @@ export function measure(frames, moments, club, knownSlowdown) {
   if (!faceOn) for (const m of [stance, head, sway, arm]) m.grade = 'angle';
 
   const side = view === 'side' ? measureSide(frames, moments, restOf, torso) : {};
+  if (side.path) side.path.rough = span < ROUGH_PATH ? 'few' : shoulders / torso >= SIDE_ON_MAX ? 'angle' : null;
 
   return { club: forClub ? club : null, view, tempo, stance, head, sway, arm, ...side, faceOn, slowdown, target,
     // From the side, assume the camera is behind the golfer looking at the target, as is usual.
-    leadIsLeft: view === 'side' ? side.facing > 0 : leadIsLeft, shoulders, viewRatio: shoulders / torso };
+    leadIsLeft: view === 'side' ? side.facing > 0 : leadIsLeft, shoulders, viewRatio: shoulders / torso, leaning };
 }

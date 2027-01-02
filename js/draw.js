@@ -71,6 +71,16 @@ export function ghost(ctx, p, r, h) {
   ctx.globalAlpha = 1;
 }
 
+// A faint grid, for lining up a leaning video with something that's really upright or level.
+export function grid(ctx, w, h) {
+  const gap = Math.min(w, h) / 6;
+  ctx.beginPath();
+  for (let x = w / 2 % gap; x < w; x += gap) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
+  for (let y = h / 2 % gap; y < h; y += gap) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
+  ctx.strokeStyle = 'rgb(0 0 0 / .45)'; ctx.lineWidth = h * 0.004; ctx.stroke();
+  ctx.strokeStyle = 'rgb(255 224 138 / .9)'; ctx.lineWidth = h * 0.0018; ctx.stroke();
+}
+
 // A dashed ring where the head started and a solid ring where it is now.
 export function headRings(ctx, start, now, shoulders, h) {
   ctx.lineWidth = h * 0.0035; ctx.strokeStyle = '#ffffff';

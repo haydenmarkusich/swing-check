@@ -39,6 +39,9 @@
 <link rel="modulepreload" href="js/golfer-data.js">
 <link rel="modulepreload" href="js/practice.js">
 <link rel="modulepreload" href="js/share.js">
+<link rel="modulepreload" href="js/differ.js">
+<link rel="modulepreload" href="js/both.js">
+<link rel="modulepreload" href="js/backup.js">
 </head>
 <body>
 <svg hidden>
@@ -60,6 +63,7 @@
   <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 14.500V4m0 0L8 8m4-4 4 4M6 11.500v7a1.500 1.500 0 0 0 1.500 1.500h9a1.500 1.500 0 0 0 1.500-1.500v-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v10.500m0 0-4-4m4 4 4-4M5 19.500h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-cut" viewBox="0 0 24 24"><path d="M7 4v13h13M4 7h13v13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-level" viewBox="0 0 24 24"><path d="M3.500 15.500 20.500 8.500M3.500 19.500h17M12 4v2.500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-adjust" viewBox="0 0 24 24"><path d="M5 8h8m5 0h1M5 16h1m5 0h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="15.500" cy="8" r="2.250" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8.500" cy="16" r="2.250" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
 
@@ -98,6 +102,7 @@
     <div class="home-rest">
       <p id="loadProblem" class="notice" role="alert" hidden>Swing Check didn’t load completely, probably because of a weak connection. <a href="">Reload the page</a></p>
       <p id="startProblem" class="notice" role="alert" hidden></p>
+      <div id="keepSafe" hidden></div>
       <div id="tiles" class="tiles" hidden></div>
       <section id="recent" hidden>
         <h3>Recent swings</h3>
@@ -179,7 +184,13 @@
             <select id="pro" aria-label="Compare with"></select>
           </div>
         </div>
+        <div id="differ" hidden><p id="differText" role="status"></p><button id="differShow">Show me</button></div>
         <p id="proNote" class="small" hidden></p>
+        <div id="level" hidden>
+          <label for="lean">Slide until trees, walls or the horizon line up with the grid. <output id="leanText"></output></label>
+          <input id="lean" type="range" min="-12" max="12" step="0.5" value="0">
+          <button id="leanDone">Done</button>
+        </div>
         <div id="fix" hidden>
           <p>Move to the right picture, then say what it is. The numbers update.</p>
           <div class="controls">

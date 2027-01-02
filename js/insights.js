@@ -13,8 +13,18 @@ const RECENT = 10;
 export function inRange(key, value, club) {
   const good = METRICS[key].good(club);
   if (!good) return null;
-  const shown = key === 'tempo' || key === 'stance' ? Math.round(value * 10) / 10 : Math.round(value);
+  const shown = key === 'tempo' || key === 'stance' ? Number(value.toFixed(1)) : Math.round(value);
   return shown >= good[0] && shown <= good[1];
+}
+
+// The grade of a saved number, and how far off it is: 1 is the far edge of "close". No grade without a range.
+export function judged(key, value, club) {
+  const good = METRICS[key].good(club), close = METRICS[key].close(club);
+  if (!good) return { grade: null, off: 0, club };
+  if (inRange(key, value, club)) return { grade: 'good', off: 0, club };
+  const low = value < good[0], room = Math.abs(low ? good[0] - close[0] : close[1] - good[1]) || 1;
+  const off = Math.abs(value - (low ? good[0] : good[1])) / room;
+  return { grade: off <= 1 ? 'close' : 'work', off, club };
 }
 
 // How alike the last swings are, 0 to 100. Every measurement's spread is compared with how much it

@@ -4,8 +4,9 @@ import { seek } from './pose.js';
 
 const LONG_SIDE = 1280;
 
-// paint(ctx, width, height, time) draws the lines for one moment. Returns the finished video.
-export async function videoWithLines({ video, from, to, rate, paint, report, signal }) {
+// paint(ctx, width, height, time) draws the lines for one moment. lean turns the picture by that many degrees.
+// Returns the finished video.
+export async function videoWithLines({ video, lean = 0, from, to, rate, paint, report, signal }) {
   const canvas = document.createElement('canvas');
   const scale = Math.min(1, LONG_SIDE / Math.max(video.videoWidth, video.videoHeight));
   // Encoders want even sizes.
@@ -13,7 +14,14 @@ export async function videoWithLines({ video, from, to, rate, paint, report, sig
   const mimeType = window.MediaRecorder && canvas.captureStream && TYPES.find((t) => MediaRecorder.isTypeSupported(t));
   if (!mimeType) throw Object.assign(new Error('record'), { code: 'no-export' });
   const ctx = canvas.getContext('2d');
-  const draw = (t) => { ctx.drawImage(video, 0, 0, canvas.width, canvas.height); paint(ctx, canvas.width, canvas.height, t); report((t - from) / (to - from), canvas); };
+  const draw = (t) => {
+    const { width, height } = canvas;
+    ctx.save();
+    if (lean) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, width, height); ctx.translate(width / 2, height / 2); ctx.rotate(lean * Math.PI / 180); ctx.translate(-width / 2, -height / 2); }
+    ctx.drawImage(video, 0, 0, width, height);
+    ctx.restore();
+    paint(ctx, canvas.width, canvas.height, t); report((t - from) / (to - from), canvas);
+  };
 
   await seek(video, from);
   signal.throwIfAborted();

@@ -1,15 +1,17 @@
 import { loadTracker, warmUp } from './tracker.js';
 import { trackSwing, readRecording, clipLength, LONG_SIDE } from './pose.js';
-import { MOMENTS, CLUBS, measure, indexAt, blend } from './swing.js';
+import { MOMENTS, CLUBS, measure, indexAt, blend, turned } from './swing.js';
 import { openCamera, recordSwing } from './live.js';
 import { askLevel, watchLevel } from './level.js';
-import { skeleton, headRings, setupLines, handTrail, head, ghost } from './draw.js';
+import { skeleton, headRings, setupLines, handTrail, head, ghost, grid } from './draw.js';
 import { describe, spoken, summed, PROBLEMS, LIVE, METRICS, VIEWS, SHOTS, swingLabel } from './advice.js';
 import { keep, usual, all, setShot, shotOf, loadFile } from './history.js';
 import { drawProgress, showPart } from './progress.js';
 import { drawHome } from './home.js';
 import { stopFigure } from './figure.js';
-import { fitted, sized, standing, linesOf, pack, unpack } from './lines.js';
+import { biggest } from './differ.js';
+import { bothCard } from './both.js';
+import { fitted, sized, timeOf, standing, linesOf, pack, unpack } from './lines.js';
 import { newSession, addSwing, drawPractice } from './practice.js';
 import { goal, setGoal } from './goal.js';
 import { rivals, addGolfer, drawGolfers } from './golfers.js';
@@ -138,7 +140,8 @@ function clear() {
   known = made = null;
   source = 'upload';
   entry = golfer = null;
-  $('layers').hidden = $('proNote').hidden = $('fix').hidden = true;
+  $('layers').hidden = $('proNote').hidden = $('differ').hidden = $('fix').hidden = $('level').hidden = true;
+  lean();
   $('stage').classList.remove('bare');
   $('club').value = savedClub();
   startProblem(null);
@@ -488,8 +491,8 @@ function jump(i) { video.pause(); video.currentTime = swing.frames[i].t; }
 
 function layout() {
   const ratio = window.devicePixelRatio || 1;
-  const box = video.getBoundingClientRect(), stage = $('stage').getBoundingClientRect();
-  draw.style.left = `${box.left - stage.left}px`; draw.style.top = `${box.top - stage.top}px`;
+  const box = { left: video.offsetLeft, top: video.offsetTop, width: video.offsetWidth, height: video.offsetHeight }; // where it is before a leaning one is turned
+  draw.style.left = `${box.left}px`; draw.style.top = `${box.top}px`;
   draw.style.width = `${box.width}px`; draw.style.height = `${box.height}px`;
   draw.width = Math.round(box.width * ratio); draw.height = Math.round(box.height * ratio);
   if (!job) paint(video.currentTime);
@@ -501,7 +504,8 @@ function paint(t) {
   const ctx = draw.getContext('2d'), h = draw.height;
   ctx.clearRect(0, 0, draw.width, h);
   if (!swing) return;
-  drawLines(ctx, draw.width, h, t);
+  if ($('level').hidden) drawLines(ctx, draw.width, h, t);
+  else { grid(ctx, draw.width, h); skeleton(ctx, swing.calm[indexAt(swing.calm, t)].p, h, result.leadIsLeft); }
   const at = indexAt(swing.frames, t);
   for (const b of $('moments').children) b.setAttribute('aria-pressed', String(Math.abs(swing.moments[b.dataset.moment] - at) <= 1));
 }
@@ -544,7 +548,16 @@ function layers() {
   const own = all().filter((e) => e.view === result.view && e.lines && e.id !== entry).reverse();
   const old = own.find((e) => e.id === rival);
   against = pros.find((p) => p.id === rival) ?? (old ? { label: swingLabel(old), values: old.values, frames: unpack(old.lines), own: true } : null);
-  if (against) against = { ...against, frames: sized(against.frames, linesOf(swing.calm, swing.moments, result)) };
+  let stands = null;
+  if (against) {
+    const mine = linesOf(swing.calm, swing.moments, result);
+    against = { ...against, frames: sized(against.frames, mine) };
+    stands = !['example', 'golfer'].includes(source) && biggest(mine, against.frames, result.view, against.own ? { own: `your swing from ${against.label}` } : { name: against.named ? against.name : 'the pro' });
+  }
+  $('differ').hidden = !against || ['example', 'golfer'].includes(source);
+  $('differText').textContent = stands ? stands.text : 'No big difference shows up before impact.';
+  $('differShow').hidden = !stands;
+  $('differShow').onclick = () => { video.pause(); video.currentTime = timeOf(stands.at, swing); };
   const group = (label, options) => { const g = el('optgroup', {}, ...options); g.label = label; return g; };
   $('layers').hidden = false;
   $('bare').setAttribute('aria-pressed', String(bare));
@@ -559,6 +572,27 @@ function layers() {
     ? `Purple is your swing from ${against.label}, laid over this one at the same size and timed to match. It’s fairest if you filmed both from the same spot.`
     : `Purple is ${against?.named ? against.name : 'the pro'}, matched to your size and laid over your swing. It’s a guide, not a target: bodies, clubs and camera angles differ.`;
 }
+/* ---------- a video that was filmed leaning ---------- */
+
+// Turns the picture to match the swing's readings. They're kept as they were read, so turning it back is exact.
+function lean() { video.style.transform = swing?.lean ? `rotate(${swing.lean}deg)` : ''; }
+function leanText() { $('leanText').textContent = `${Math.abs(+$('lean').value)}°`; }
+function straighten() {
+  $('fix').hidden = true; $('level').hidden = false;
+  $('lean').value = swing.lean ?? 0; leanText();
+  if (bare) { bare = false; layers(); }
+  video.pause(); paint(video.currentTime);
+  $('viewer').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+$('lean').addEventListener('input', () => {
+  const aspect = video.videoWidth / video.videoHeight;
+  swing.read ??= { frames: swing.frames, calm: swing.calm };
+  swing.lean = +$('lean').value;
+  swing.frames = turned(swing.read.frames, swing.lean, aspect); swing.calm = turned(swing.read.calm, swing.lean, aspect);
+  leanText(); lean(); paint(video.currentTime);
+});
+$('leanDone').addEventListener('click', () => { $('level').hidden = true; refresh(swing.moments); });
+
 $('bare').addEventListener('click', () => { bare = !bare; layers(); paint(video.currentTime); });
 $('pro').addEventListener('change', () => { rival = $('pro').value; showResults(); paint(video.currentTime); });
 
@@ -589,7 +623,7 @@ function showResults() {
   const kept = entry && store(entry, result, swing);
   const ready = golfer && (result.view === 'front' || result.view === 'side') && addGolfer({ ...golfer, view: result.view, lines: pack(linesOf(swing.calm, swing.moments, result)),
     values: Object.fromEntries(VIEWS[result.view].metrics.filter((k) => !['angle', 'unsure'].includes(result[k]?.grade)).map((k) => [k, result[k]?.value])) });
-  layers();
+  lean(); layers();
   const { list, focus } = describe(result, fromCamera);
   const opened = new Set([...$('results').querySelectorAll('details[open]')].map((d) => d.dataset.id));
   $('trim').hidden = true;
@@ -647,6 +681,7 @@ function showResults() {
       m.note ? el('p', { className: 'small', textContent: m.note }) : null,
       average(m),
       against && m.value !== '–' && m.id in against.values ? el('p', { textContent: `${against.label}: ${METRICS[m.id].format(against.values[m.id])}.` }) : null,
+      m.id === 'bend' ? el('p', { className: 'small', textContent: 'If trees, walls or the horizon lean in your video, this is off by the same amount. Use “Straighten the video” below.' }) : null,
       m.value === '–' ? null : el('button', { textContent: 'Show in video', onclick: () => { jump(where[m.moment]); $('viewer').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } })))));
 
   const key = el('p', { className: 'small key' }, el('span', { className: 'good-key', textContent: 'Good range' }), el('span', { className: 'lead-key', textContent: 'Lead arm and leg' }), el('span', { className: 'trail-key', textContent: 'Trail arm and leg' }),
@@ -662,17 +697,21 @@ function showResults() {
     action('share', 'Save or share with lines', makeVideo),
     fromCamera ? action('save', 'Save the plain video', () => giveFile(swingFile(file))) : null,
     source === 'upload' || golfer ? action('cut', 'Check another swing in this video', pickPart) : null,
-    action('adjust', 'Fix a moment in the wrong place', () => { $('fix').hidden = false; video.pause(); $('viewer').scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
+    action('level', 'Straighten the video', straighten),
+    action('adjust', 'Fix a moment in the wrong place', () => { if (!$('level').hidden) $('leanDone').click(); $('fix').hidden = false; video.pause(); $('viewer').scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
   const videoNote = el('div', { id: 'videoNote' });
   const shot = kept && el('div', { className: 'shot' }, el('h3', { textContent: 'How did the shot go?' }),
     choice('How did the shot go?', SHOTS, shotOf(entry), (v) => { setShot(entry, shotOf(entry) === v ? undefined : v); showResults(); }));
+
+  const saved = kept && all().find((e) => e.id === entry), together = saved && bothCard(saved, all());
 
   // How many pixels tall the golfer is, from ankles to shoulders, in the picture the tracker gets.
   const pixels = place.size * video.videoHeight * Math.min(1, LONG_SIDE / Math.max(video.videoWidth, video.videoHeight));
   $('results').replaceChildren(...[
     pixels < SMALL && el('p', { className: 'notice', textContent: `${golfer ? 'The golfer looks' : 'You look'} small in this video, so the numbers and lines are rough. Film closer, with the whole body just fitting in the picture.` }),
     !golfer && result.tempo.grade !== 'unsure' && result.view !== 'front' && result.view !== 'side' && el('p', { className: 'notice', textContent: result.view === 'behind' ? 'This looks filmed from behind the golfer’s back, so tempo is the only thing that can be measured.' : 'This looks filmed from halfway between the front and the side, so tempo is the only thing that can be measured.' }),
-    who || top, aimed, shot, rows, key, again, videoNote, actions, guide, about, kept && el('p', { className: 'small', textContent: 'Saved to your progress.' })].filter(Boolean));
+    result.leaning ? el('div', { className: 'notice' }, el('p', { textContent: `This video may be leaning by about ${Math.abs(result.leaning)}°, which throws off the numbers.` }), el('button', { textContent: 'Straighten it', onclick: straighten })) : null,
+    who || top, aimed, shot, rows, key, together, again, videoNote, actions, guide, about, kept && el('p', { className: 'small', textContent: 'Saved to your progress.' })].filter(Boolean));
   videoReady();
 }
 
@@ -680,7 +719,8 @@ function showResults() {
 function pickPart() {
   video.pause();
   swing = result = null;
-  $('results').hidden = $('moments').hidden = $('layers').hidden = $('proNote').hidden = $('fix').hidden = true;
+  lean();
+  $('results').hidden = $('moments').hidden = $('layers').hidden = $('proNote').hidden = $('differ').hidden = $('fix').hidden = $('level').hidden = true;
   $('trim').hidden = false;
   $('stage').classList.remove('bare');
   video.playbackRate = 1;
@@ -704,7 +744,7 @@ async function makeVideo() {
   let trouble = null;
   try {
     const blob = await videoWithLines({
-      video, from, to, rate: rate(speed()), paint: drawLines, signal: mine.signal,
+      video, lean: swing.lean, from, to, rate: rate(speed()), paint: drawLines, signal: mine.signal,
       report(share, canvas) {
         $('bar').value = share;
         if (scan.width !== canvas.width) { scan.width = canvas.width; scan.height = canvas.height; }

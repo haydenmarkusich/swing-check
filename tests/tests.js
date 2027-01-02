@@ -1,14 +1,17 @@
 // Draws made-up swings with known tempo, head movement, sway and arm bend, then checks
 // that the analysis reads the same numbers back.
-import { findMoments, measure, indexAt, median, fillGaps, blend, splitAtCuts, turningPoints, finishedSwing, framing, SwingError, CLUBS } from '../js/swing.js';
+import { findMoments, measure, indexAt, median, fillGaps, blend, turned, splitAtCuts, turningPoints, finishedSwing, framing, SwingError, CLUBS } from '../js/swing.js';
 import { describe, spoken, drillFor, METRICS, VIEWS } from '../js/advice.js';
-import { consistency, goodShots, goalProgress, inRange } from '../js/insights.js';
-import { steady, follow } from '../js/steady.js';
+import { consistency, goodShots, goalProgress, inRange, judged } from '../js/insights.js';
+import { steady, follow, unswap } from '../js/steady.js';
 import { trend, backup, restore, all, keep, setShot } from '../js/history.js';
 import { added, addGolfer, removeGolfer, rivals } from '../js/golfers.js';
 import { GOLFERS } from '../js/golfer-data.js';
 import { leaning } from '../js/level.js';
-import { PROS, makePro, fitted, sized, standing, linesOf, pack, unpack, isPacked } from '../js/lines.js';
+import { biggest } from '../js/differ.js';
+import { partners, firstThing } from '../js/both.js';
+import { unsaved, notNow } from '../js/backup.js';
+import { PROS, makePro, fitted, sized, timeOf, standing, linesOf, pack, unpack, isPacked } from '../js/lines.js';
 
 const out = document.getElementById('out');
 let failed = 0;
@@ -121,6 +124,13 @@ test('a tempo that can’t be right is not shown, and a partly slowed video is p
   same(cut.r.tempo.grade, 'unsure', 'impossible'); same(cut.told.list[0].value, '–', 'not shown');
   same(check(slowedFrom(0)).r.tempo.partly, false, 'all slow is fine'); same(read({}).r.tempo.partly, false, 'normal speed is fine');
 });
+test('a slow start with a pause in it is timed from where it began', () => {
+  // The hands creep back for half a second, stop for a moment, then the quick part of the backswing follows.
+  const f = swing({ wait: 1.5, noise: 0.0005 }), creep = (t) => 0.06 * Math.min(1, Math.max(0, (1.42 - t) / 0.5));
+  const slow = f.map((q) => ({ t: q.t, p: q.p.map((w, j) => (j === 15 || j === 16 ? { ...w, x: w.x + creep(q.t) } : w)) }));
+  near(slow[findMoments(slow).setup].t, 0.92, 0.19, 'start'); // startOfMove allows 0.15 of the backswing
+});
+
 test('a waggle that runs into the swing is not counted as backswing', () => {
   const f = swing({ wait: 2, noise: 0.002 });
   for (const { t, p } of f) if (t > 1 && t < 1.95) for (const j of [15, 16]) { const k = Math.sin(Math.PI * (t - 1) / 0.95) * 0.12; p[j] = { ...p[j], x: p[j].x - k, y: p[j].y - k * 0.3 }; }
@@ -288,15 +298,33 @@ test('side view: tilt, knees, posture and hips are measured', () => {
 });
 test('side view: hands coming down outside the line they went back on are noticed', () => {
   for (const faces of [1, -1]) for (const fps of [30, 60]) {
-    const on = readSide({ faces, fps }), out = readSide({ faces, fps, over: 0.25 }), in_ = readSide({ faces, fps, over: -0.12 });
+    const on = readSide({ faces, fps }), out = readSide({ faces, fps, over: 0.5 }), some = readSide({ faces, fps, over: 0.2 }), in_ = readSide({ faces, fps, over: -0.12 });
     near(on.path.value, 0, 4, 'on line'); same(on.path.grade, 'good', 'on line');
-    near(out.path.value, 19, 5, 'over the top'); same(out.path.grade, 'work', 'over the top');
+    near(out.path.value, 38, 6, 'over the top'); same(out.path.grade, 'work', 'over the top');
+    same(some.path.grade, 'good', 'as far out as some pros'); same(out.path.rough, fps === 30 ? 'few' : null, 'rough at normal speed');
     near(in_.path.value, -9, 4, 'inside'); same(in_.path.grade, 'good', 'inside');
   }
   near(readSide({ pan: 0.03 }).path.value, 0, 5, 'moving camera');
-  const told = describe(readSide({ over: 0.25 }));
+  const told = describe(readSide({ over: 0.5 }));
   same(told.focus.id, 'path', 'focus'); same(/over the top/.test(told.list[1].text), true, 'words');
   same(describe(readSide({})).list[1].value.includes('undefined'), false, 'value');
+});
+test('a side view from a little to one side is still a side view, and halfway round is not', () => {
+  // Seen from some degrees off: the body's width starts to show, and how far the hands hang out shrinks.
+  const seen = (deg) => { const k = deg * Math.PI / 180; return sideSwing({ fps: 60 }).map(({ t, p }) => { const mx = (p[27].x + p[28].x) / 2; return { t, p: p.map((q, j) => {
+    const wide = { 11: 0.09, 12: -0.09, 23: 0.06, 24: -0.06, 27: 0.11, 28: -0.11 }[j] ?? 0;
+    return { ...q, x: mx + (q.x - mx) * Math.cos(k) + wide * Math.sin(k) };
+  }) }; }); };
+  const view = (deg) => { const f = seen(deg); return measure(f, findMoments(f)).view; };
+  same(view(0), 'side', 'straight on'); same(view(25), 'side', '25 degrees off'); same(view(50) === 'side', false, '50 degrees off');
+});
+test('a leaning video can be straightened, and a leaning front view is noticed', () => {
+  const f = sideSwing({ noise: 0 }), m = findMoments(f), tilted = turned(f, -6, 0.6), straight = measure(f, m);
+  near(measure(tilted, m).bend.value, straight.bend.value - 6, 0.3, 'leaning');
+  near(measure(turned(tilted, 6, 0.6), m).bend.value, straight.bend.value, 0.01, 'straightened');
+  same(turned(f, 0, 0.6), f, 'left alone');
+  const face = swing({}), n = findMoments(face);
+  same(measure(face, n).leaning, 0, 'level'); near(Math.abs(measure(turned(face, 11, 1), n).leaning), 11, 2, 'noticed');
 });
 test('side view: the right advice is shown, and hips moving back is not a fault', () => {
   same(readSide({ push: -0.3 }).hips.value, 0, 'hips back');
@@ -348,6 +376,39 @@ test('a swing laid over another one takes its build and place, and keeps its own
     same(off(out) < off(a.frames), true, `${a.id} over ${b.id} is closer`);
   }
 });
+test('the biggest difference is named, at the right moment, and alike swings say nothing', () => {
+  for (const p of [...rivals('front'), ...rivals('side')]) same(biggest(p.frames, p.frames, p.view, { name: 'X' }), null, `${p.id} and itself`);
+  const pro = PROS.find((p) => p.view === 'front'), low = pro.frames.map((q, i) => q.map((v, n) => (n === JOINTS.indexOf(15) * 2 + 1 || n === JOINTS.indexOf(16) * 2 + 1 ? v + 300 * Math.min(1, i / 24) : v)));
+  const hit = biggest(low, pro.frames, 'front', { name: 'Ann' });
+  same(hit.at, 24, 'moment'); same(hit.text, 'At the top, your hands are much lower than Ann’s.', 'words');
+  same(/than in your swing from May 1\.$/.test(biggest(low, pro.frames, 'front', { own: 'your swing from May 1' }).text), true, 'own swing');
+  for (const view of ['front', 'side']) for (const a of rivals(view)) for (const b of rivals(view)) {
+    const d = biggest(a.frames, sized(b.frames, a.frames), view, { name: 'Ann' });
+    same(!d || (d.at >= 0 && d.at <= 44 && /^(At|Early) .*Ann.*\.$/.test(d.text) && !/[#~]/.test(d.text)), true, `${a.id} and ${b.id}`);
+  }
+  const s = read({ fps: 60 }), t = { frames: s.f, moments: s.m };
+  near(timeOf(24, t), s.f[s.m.top].t, 0.001, 'top'); near(timeOf(44, t), s.f[s.m.impact].t, 0.001, 'impact'); near(timeOf(0, t), s.f[s.m.setup].t, 0.001, 'setup');
+});
+test('a front and a side swing share one thing to work on', () => {
+  const e = (id, view, club, hour, values) => ({ id, view, club, at: new Date(2026, 5, 1, hour).toISOString(), values });
+  const front = e('f', 'front', 'iron', 10, { tempo: 3, stance: 1.2, head: 26, sway: 5, arm: 160 });
+  const side = e('s', 'side', 'iron', 11, { tempo: 2.2, path: 25, bend: 35, knees: 155, posture: 15, hips: 5 });
+  same(partners(front, [front, e('a', 'side', 'iron', 2, {}), side, e('b', 'side', 'driver', 10, {}), e('c', 'front', 'iron', 10, {})]).map((o) => o.id).join(), 's,a', 'same club, other view, closest first');
+  const first = firstThing([front, side]);
+  same(first.key, 'posture', 'worst one'); same(first.view, 'side', 'view');
+  same(firstThing([{ ...front, values: { head: 10 } }, { ...side, values: { tempo: 2.2, path: 25 } }]), null, 'rough ones don’t count when they’re close');
+  same(judged('head', 24, 'driver').grade, 'good', 'driver room'); same(judged('head', 30, 'iron').grade, 'close', 'close'); same(judged('stance', 1.2, '').grade, null, 'no club');
+});
+test('the backup reminder comes after 10 new swings, and waits after Later', () => {
+  const was = localStorage.getItem('backedUp'), list = (n) => Array.from({ length: n }, (_, i) => ({ at: new Date(2026, 5, 1, 0, i).toISOString() }));
+  try {
+    localStorage.removeItem('backedUp');
+    same(unsaved(list(9)), 0, '9'); same(unsaved(list(10)), 10, '10');
+    notNow(list(10)); same(unsaved(list(19)), 0, 'later'); same(unsaved(list(20)), 20, '10 more');
+    localStorage.setItem('backedUp', JSON.stringify({ at: list(20)[14].at })); same(unsaved(list(20)), 0, 'after a backup'); same(unsaved(list(25)), 10, 'only new ones count');
+    localStorage.setItem('backedUp', 'junk'); same(unsaved(list(3)), 0, 'damaged');
+  } finally { if (was === null) localStorage.removeItem('backedUp'); else localStorage.setItem('backedUp', was); }
+});
 test('every pro swing is complete and has every number its view shows', () => {
   same(PROS.length, 4, 'swings'); same(new Set(PROS.map((p) => p.id)).size, 4, 'ids');
   for (const p of PROS) {
@@ -392,6 +453,14 @@ test('steadying drops a jump, keeps the timing, and never blends across a cut', 
   near(joined[39].p[23].x, cut[39].p[23].x, 0.01, 'before the cut'); near(joined[40].p[23].x, cut[40].p[23].x, 0.01, 'after it');
 });
 
+test('left and right legs that trade places for a moment are put back', () => {
+  const f = swing({ fps: 60, noise: 0.002 }), m = findMoments(f), from = m.impact + 8;
+  const bad = f.map((q, i) => { if (i < from || i > from + 5) return q; const p = q.p.slice(); for (const j of [11, 23, 25, 27]) [p[j], p[j + 1]] = [p[j + 1], p[j]]; return { t: q.t, p }; });
+  const got = steady(bad, m);
+  for (let i = from; i < from + 6; i++) near(got[i].p[27].x, f[i].p[27].x, 0.02, `frame ${i - from}`);
+  same(unswap(f).every((q, i) => q === f[i]), true, 'a clean swing is left alone');
+});
+
 test('a hand that reads far from the club is brought back to the other one', () => {
   const f = swing({ fps: 60, slow: 6, noise: 0.002 }), m = findMoments(f);
   // For a third of the swing the hidden hand reads as down by the hip, with low confidence.
@@ -419,6 +488,11 @@ test('consistency is high for matching swings, low for scattered ones, and names
   same(tight.score, 100, 'tight'); same(tight.loosest, null, 'nothing varies'); same(loose.score, 80, 'one of five all over'); same(loose.loosest, 'head', 'loosest');
   same(consistency([...rows(10, 30), ...rows(10, 1)], 'front').before, 80, 'the ten before');
 });
+test('a saved number is judged the way it’s shown', () => {
+  same([METRICS.tempo.format(4.55), judged('tempo', 4.55, 'driver').grade].join(), '4.5 to 1,good', 'shown as 4.5');
+  same(judged('tempo', 4.56, 'driver').grade, 'close', 'shown as 4.6');
+});
+
 test('good shots are only called different when the gap is big and steady', () => {
   const marked = (gap, noise) => past(24, (i) => ({ shot: i % 2 ? 'good' : ['left', 'right', 'mishit'][i % 3], values: { tempo: 3, head: 20 - (i % 2 ? gap : 0) + ((i * 7) % 5 - 2) * noise } }));
   const found = goodShots(marked(10, 1), 'front'); same(found.found.length, 1, 'found'); same(found.found[0].key, 'head', 'what'); near(found.found[0].other - found.found[0].good, 10, 1, 'by how much');

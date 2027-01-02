@@ -48,8 +48,8 @@ export function poseAt(kept, at, place, flip = 1) {
 
 // How big each part of a golfer is in a kept swing. Legs and back are as they look around setup. Shoulders and arms can
 // point at the camera there, so theirs is nearly the longest they look on the way to impact.
-const spot = (pose, j) => { const n = KEPT.indexOf(j) * 2; return { x: pose[n], y: pose[n + 1] }; };
-const middle = (pose, j) => between({ a: spot(pose, j), b: spot(pose, j + 1) }, 'a', 'b'); // of a left point and its right one
+export const spot = (pose, j) => { const n = KEPT.indexOf(j) * 2; return { x: pose[n], y: pose[n + 1] }; };
+export const middle = (pose, j) => between({ a: spot(pose, j), b: spot(pose, j + 1) }, 'a', 'b'); // of a left point and its right one
 const apart = (pose, j, k) => far({ a: spot(pose, j), b: spot(pose, k) }, 'a', 'b');
 function build(kept) {
   const swing = kept.slice(0, MARKS[2] + 1), long = (f) => swing.map(f).sort((a, b) => a - b)[Math.floor(MARKS[2] * 0.9)];
@@ -100,6 +100,12 @@ export function fitted(kept, { frames, moments }, result, place, t) {
   if (t > times[3]) at = MARKS[3] + STEPS[3] * Math.min(1, (t - times[3]) / (TAIL * (times[2] - times[1])));
   else for (let k = 0; k < 3; k++) if (t > times[k]) at = MARKS[k] + STEPS[k] * Math.min(1, (t - times[k]) / (times[k + 1] - times[k]));
   return poseAt(kept, at, place, way(result));
+}
+
+// When a pose of a kept swing comes up in this swing: fitted() the other way round.
+export function timeOf(at, { frames, moments }) {
+  const times = MOMENTS.map((m) => frames[moments[m]].t), k = Math.max(0, Math.min(2, MARKS.findLastIndex((m) => at >= m)));
+  return times[k] + (times[k + 1] - times[k]) * (at - MARKS[k]) / STEPS[k];
 }
 
 // Turns a tracked swing into lines to keep. A left-hander is stored as a right-hander.

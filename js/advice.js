@@ -2,18 +2,18 @@
 import { RANGES, CLUBS } from './swing.js';
 
 // Every measurement: its name, how it's written, its good range, and how much it can wander
-// from swing to swing without meaning anything (used when comparing swings over time).
+// from swing to swing without meaning anything (used when comparing swings over time). close is the range just outside good.
 export const METRICS = {
-  tempo: { name: 'Tempo', format: (v) => `${v.toFixed(1)} to 1`, good: () => RANGES.tempo.good, noise: 0.4 },
-  stance: { name: 'Stance width', format: (v) => `${v.toFixed(1)}×`, good: (club) => CLUBS[club]?.stance.good ?? null, noise: 0.1 },
-  head: { name: 'Head movement', format: (v) => `${Math.round(v)}%`, good: (club) => [0, RANGES.head.good + (CLUBS[club]?.headBack ?? 0)], noise: 4 },
-  sway: { name: 'Sway', format: (v) => `${Math.round(v)}%`, good: () => [0, RANGES.sway.good], noise: 4 },
-  arm: { name: 'Lead arm', format: (v) => `${Math.round(v)}°`, good: () => [RANGES.arm.good, 180], noise: 6 },
-  bend: { name: 'Body tilt at setup', format: (v) => `${Math.round(v)}°`, good: () => RANGES.bend.good, noise: 3 },
-  knees: { name: 'Knee bend at setup', format: (v) => `${Math.round(v)}°`, good: () => RANGES.knees.good, noise: 5 },
-  posture: { name: 'Posture lost', format: (v) => `${Math.round(v)}°`, good: () => [0, RANGES.posture.good], noise: 3 },
-  hips: { name: 'Hips toward the ball', format: (v) => `${Math.round(v)}%`, good: () => [0, RANGES.hips.good], noise: 5 },
-  path: { name: 'Hand path', format: (v) => (Math.round(v) === 0 ? 'On line' : `${Math.abs(Math.round(v))}% ${v > 0 ? 'outside' : 'inside'}`), good: () => RANGES.path.good, noise: 4 },
+  tempo: { name: 'Tempo', format: (v) => `${v.toFixed(1)} to 1`, good: () => RANGES.tempo.good, close: () => RANGES.tempo.close, noise: 0.4 },
+  stance: { name: 'Stance width', format: (v) => `${v.toFixed(1)}×`, good: (club) => CLUBS[club]?.stance.good ?? null, close: (club) => CLUBS[club]?.stance.close ?? null, noise: 0.1 },
+  head: { name: 'Head movement', format: (v) => `${Math.round(v)}%`, good: (club) => [0, RANGES.head.good + (CLUBS[club]?.headBack ?? 0)], close: (club) => [0, RANGES.head.close + (CLUBS[club]?.headBack ?? 0)], noise: 4 },
+  sway: { name: 'Sway', format: (v) => `${Math.round(v)}%`, good: () => [0, RANGES.sway.good], close: () => [0, RANGES.sway.close], noise: 4 },
+  arm: { name: 'Lead arm', format: (v) => `${Math.round(v)}°`, good: () => [RANGES.arm.good, 180], close: () => [RANGES.arm.close, 180], noise: 6 },
+  bend: { name: 'Body tilt at setup', format: (v) => `${Math.round(v)}°`, good: () => RANGES.bend.good, close: () => RANGES.bend.close, noise: 3 },
+  knees: { name: 'Knee bend at setup', format: (v) => `${Math.round(v)}°`, good: () => RANGES.knees.good, close: () => RANGES.knees.close, noise: 5 },
+  posture: { name: 'Posture lost', format: (v) => `${Math.round(v)}°`, good: () => [0, RANGES.posture.good], close: () => [0, RANGES.posture.close], noise: 3 },
+  hips: { name: 'Hips toward the ball', format: (v) => `${Math.round(v)}%`, good: () => [0, RANGES.hips.good], close: () => [0, RANGES.hips.close], noise: 5 },
+  path: { name: 'Hand path', format: (v) => (Math.round(v) === 0 ? 'On line' : `${Math.abs(Math.round(v))}% ${v > 0 ? 'outside' : 'inside'}`), good: () => RANGES.path.good, close: () => RANGES.path.close, noise: 6 },
 };
 export const clubName = (club) => CLUBS[club]?.name ?? 'No club';
 export const dayTime = (at) => new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -54,12 +54,13 @@ const DRILLS = {
   },
   hips: { high: ['Keep your hips back', 'Put a chair just behind you so you touch it at setup. In the downswing, feel your front hip turn back into the chair.'] },
 };
+export const HEAD_FORWARD = [DRILLS.head.high[0], 'Try to feel your head stay behind the ball until after you’ve hit it. Swing slowly and watch the spot where the ball was after it’s gone.'];
 export function drillFor(key, value, good) {
   const { low, high } = DRILLS[key];
   return (good && value > good[1] ? high : low) ?? low ?? high;
 }
 
-const VERDICT = { good: 'Good', close: 'Close', work: 'Needs work', unsure: 'Not sure', angle: 'Not measured', club: 'Pick a club' };
+export const VERDICT = { good: 'Good', close: 'Close', work: 'Needs work', unsure: 'Not sure', angle: 'Not measured', club: 'Pick a club' };
 const THIS = { driver: 'a driver', wood: 'a fairway wood or hybrid', iron: 'an iron', wedge: 'a wedge' };
 const pct = (n) => `${Math.round(n)}%`;
 const ANGLE = 'This can only be measured from the front.';
@@ -110,7 +111,7 @@ export function describe(r, recorded = false) {
     text: head.grade === 'angle' ? ANGLE
       : `At most, your head moved ${pct(head.value)} of your shoulder width ${head.towardTarget ? 'toward' : 'away from'} the target, ${head.inBackswing ? 'in the backswing' : 'in the downswing'}. Under ${head.limit}% is ${head.limit > RANGES.head.good ? 'fine with a driver, where the head usually stays farther back' : 'steady'}.`,
     drill: head.towardTarget
-      ? [DRILLS.head.high[0], 'Try to feel your head stay behind the ball until after you’ve hit it. Swing slowly and watch the spot where the ball was after it’s gone.']
+      ? HEAD_FORWARD
       : DRILLS.head.high,
     off: head.value / head.limit,
   });
@@ -147,8 +148,8 @@ export function describe(r, recorded = false) {
   }
 
   const rank = { work: 2, close: 1 };
-  // A borderline tempo from a rough reading isn't solid enough to tell someone to work on it.
-  const focus = list.filter((m) => rank[m.grade] && !(m.id === 'tempo' && m.note && (m.grade === 'close' || tempo.partly))).sort((x, y) => rank[y.grade] - rank[x.grade] || y.off - x.off)[0] ?? null;
+  // A borderline tempo or hand path from a rough reading isn't solid enough to tell someone to work on it.
+  const focus = list.filter((m) => rank[m.grade] && !(m.note && (m.grade === 'close' || (m.id === 'tempo' && tempo.partly)))).sort((x, y) => rank[y.grade] - rank[x.grade] || y.off - x.off)[0] ?? null;
   return { list, focus };
 }
 
@@ -171,7 +172,7 @@ function describeSide({ path, bend, knees, posture, hips }, bar, upTo) {
   const make = (id, moment, m, rest) => ({ id, moment, name: METRICS[id].name, grade: m.grade, value: METRICS[id].format(m.value), ...rest });
   const gap = Math.round(path.value), [inside, outside_] = RANGES.path.good, clue = ' The club isn’t tracked, so this is a clue from your hands, not your club’s exact path.';
   const route = make('path', 'path', path, {
-    scale: bar(-45, 45, path.value, RANGES.path),
+    scale: bar(-55, 55, path.value, RANGES.path),
     text: path.grade === 'unsure' ? 'Your hands weren’t clear enough to follow up and down.'
       : (gap > outside_ ? `Early in the downswing, your hands were ${gap}% of your upper body length farther out toward the ball than on the way back. ${path.grade === 'work' ? 'That’s what coming over the top looks like.' : 'That leans toward coming over the top.'} Up to ${outside_}% is fine.`
         : gap < inside ? `Early in the downswing, your hands were ${-gap}% of your upper body length behind the line they went back on. Up to ${-inside}% is fine.`
@@ -181,6 +182,8 @@ function describeSide({ path, bend, knees, posture, hips }, bar, upTo) {
     off: gap > outside_ ? gap / outside_ : 1 + (inside - gap) / 10,
   });
   if (path.grade === 'unsure') route.value = '–';
+  else if (path.rough) route.note = path.rough === 'few' ? 'Rough reading: at normal speed there are only a few pictures of the downswing, so this can be off by about 10. Slow motion is more exact.'
+    : 'Rough reading: the camera was a little off to the side. Put it straight behind your hands, looking at the target.';
   return [
     route,
     make('bend', 'setup', bend, {

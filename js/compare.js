@@ -3,6 +3,7 @@ import { METRICS, VIEWS, swingLabel } from './advice.js';
 import { skeleton, head, ghost } from './draw.js';
 import { el } from './dom.js';
 import { rivals } from './golfers.js';
+import { biggest } from './differ.js';
 import { MARKS, LAST, poseAt, sized, unpack } from './lines.js';
 
 const NAMES = ['Setup', 'Top', 'Impact', 'Finish'];
@@ -38,7 +39,8 @@ export function compareTwo(swings, view) {
   seek.setAttribute('aria-label', 'Position in swing');
   const moments = el('div', { className: 'segmented' }, ...NAMES.map((name, k) => el('button', { textContent: name, onclick: () => { stop(); show(MARKS[k]); } })));
   const play = el('button', { textContent: 'Play', onclick: () => (playing ? stop() : start()) });
-  const numbers = el('div', { className: 'scroll' });
+  const numbers = el('div', { className: 'scroll' }), differs = el('p', { className: 'differs' }), show1 = el('button', { textContent: 'Show me' });
+  differs.setAttribute('role', 'status');
 
   function show(next) {
     at = next; seek.value = at;
@@ -74,6 +76,10 @@ export function compareTwo(swings, view) {
   };
   function describe() {
     canvas.setAttribute('aria-label', `The body lines of two swings: ${pair[0].label}, and in purple ${pair[1].label}.`);
+    const found = pair[0].id !== pair[1].id && biggest(...kept, view, pros.includes(pair[1]) ? { name: pair[1].named ? pair[1].name : 'the pro' } : { own: `your swing from ${pair[1].label}` });
+    differs.textContent = found ? found.text : 'No big difference shows up before impact.';
+    show1.hidden = !found;
+    show1.onclick = () => { stop(); show(found.at); canvas.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); };
     const cell = (s, k) => el('td', { textContent: k in s.values ? METRICS[k].format(s.values[k]) : '–' });
     const top = (t) => { const th = el('th', { textContent: t }); th.scope = 'col'; return th; };
     numbers.replaceChildren(el('table', {},
@@ -85,6 +91,6 @@ export function compareTwo(swings, view) {
   return el('section', { className: 'compare' },
     el('div', { className: 'compare-grid' },
       el('div', { className: 'player' }, canvas, seek, moments, play),
-      el('div', {}, choose(0, 'First swing', false), choose(1, 'Compare with, in purple', true), numbers,
+      el('div', {}, choose(0, 'First swing', false), choose(1, 'Compare with, in purple', true), el('div', { className: 'card differ' }, differs, show1), numbers,
         el('p', { className: 'small', textContent: 'The purple one is laid over the first with the same body size, and both reach each moment together, so what’s left is the difference in the swing. It’s fairest if you filmed both from the same spot.' }))));
 }

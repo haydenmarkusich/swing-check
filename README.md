@@ -9,7 +9,7 @@ Checks a golf swing from a video. It tracks the body, finds setup, top, impact a
 | Head movement | Furthest the head drifts sideways before impact | under 20% of shoulder width |
 | Sway | How far the hips slide away from the target in the backswing | under 15% of shoulder width |
 | Lead arm | Elbow angle when the arm is level with the ground | 145° or more |
-| Hand path (side) | How far outside the line of the backswing the hands come down, compared with upper body length | 20% inside to 6% outside |
+| Hand path (side) | How far outside the line of the backswing the hands come down, compared with upper body length | 33% inside to 20% outside |
 | Body tilt (side) | How far the upper body tilts forward at setup | 24° to 45° |
 | Knee bend (side) | Knee angle at setup, 180° is straight | 140° to 168° |
 | Posture lost (side) | Tilt lost between setup and impact | up to 6° |
@@ -23,11 +23,13 @@ The ranges are starting points based on common coaching advice. They are all in 
 
 From the side, the app draws where the hands go back (green) and come down (pink). In an over-the-top swing, the hands go out toward the ball as the downswing starts, so the pink line is on the ball side of the green one. Only the first part of the downswing counts, from 90% of the way up down to 55%, because near the ball everyone's hands are farther out than they were going back. The LPGA pro in the examples is on the line with an iron and about 11% inside it with a driver.
 
-The club itself isn't tracked, so this is a clue from the hands and not a measurement of the club's path. The limits are starting points and haven't been tested on many golfers.
+The club itself isn't tracked, so this is a clue from the hands and not a measurement of the club's path. The good range comes from the famous golfers in the app: in 14 side swings their hands came down between 32% inside and 19% outside. Up to 45% inside or 30% outside is called close, and only more than that needs work.
+
+At normal speed there are only about six pictures of a downswing, so the number can be off by 6 or so, and sometimes more. The app puts a ~ in front of it and says so when there are too few pictures or the camera wasn't straight behind the hands. Slow motion fixes the first one.
 
 ## How tempo is timed
 
-Setup, top and impact usually fall between two pictures, so each is worked out from the curve the hands follow (`startOfMove`, `startOfDrop` and `lowest` in `js/swing.js`). Near the top one wrist is often hidden and its reading jumps around, so the app follows whichever reading moves smoothly. At normal speed it also jumps to each picture from setup to impact, because a playing video sometimes hands over the wrong one. Reading the same clip again changes tempo by about 0.1, or 0.2 to 0.3 in a video with 24 or 30 pictures a second. Swings saved before January 2027 were timed a different way and mostly read lower, especially from the front. Their tempo is still listed with the swing, but it's left out of charts, averages and goals (`TIMING` in `js/history.js`).
+Setup, top and impact usually fall between two pictures, so each is worked out from the curve the hands follow (`startOfMove`, `startOfDrop` and `lowest` in `js/swing.js`). Near the top one wrist is often hidden and its reading jumps around, so the app follows whichever reading moves smoothly. Some golfers start back so slowly that a pause looks like the start, so the hands also have to have stayed in one place before it. At normal speed it also jumps to each picture from setup to impact, because a playing video sometimes hands over the wrong one. Reading the same clip again changes tempo by about 0.1, or 0.2 to 0.3 in a video with 24 or 30 pictures a second. Swings saved before January 2027 were timed a different way and mostly read lower, especially from the front. Their tempo is still listed with the swing, but it's left out of charts, averages and goals (`TIMING` in `js/history.js`).
 
 A tempo under 1.2 or over 8 can't be right, so it isn't shown. If a slow-motion video gives a tempo under 2 or over 5.5, the app points out that only part of the swing may be slowed down, which is how phones often save them, and doesn't give advice based on it.
 
@@ -36,6 +38,10 @@ A tempo under 1.2 or over 8 can't be right, so it isn't shown. If a slow-motion 
 After a check, "Lines only" hides the video and shows the body lines on black. "Compare with" puts another swing's lines behind yours: one of your past swings, a golfer you added, a famous golfer's, or an LPGA pro's. Legs, back, shoulders and arms are each set to your size, and the whole body is placed once, where the two overlap best from setup to impact, so a sway or dip still shows. The lines are mirrored if you're left-handed and timed to your setup, top, impact and finish. Each result then also shows the other swing's number. The LPGA pro has iron and driver swings from the front and side.
 
 "Compare" in Progress plays any two saved swings together without needing the videos.
+
+### Biggest difference
+
+When you compare with someone, one sentence says where you differ the most, and "Show me" goes to that moment. It looks at the tilt, legs, arms, head and hands at setup, halfway down, the top and impact. A difference only counts when it's bigger than the famous golfers differ from each other, so sometimes there's nothing to say (`js/differ.js`).
 
 ### Adding a golfer you admire
 
@@ -57,6 +63,10 @@ To add a swing everyone gets, open `/tests/make-pro.html`, pick a video, and pas
 
 Height isn't asked for because it wouldn't change anything: every number is an angle, a ratio, or a share of the golfer's own body.
 
+## Front and side together
+
+Each result is paired with your closest swing from the other side with the same club. Both sets of numbers show in one card with one thing to work on, and you can pick a different swing to pair with. They're two different swings, so check a few of each.
+
 ## Live recording
 
 Tap Record a swing and lean the phone where it can see you from the front or side. It says when you're in frame, warns you if the phone is leaning or at an in-between angle, beeps when it's ready, stops by itself after a full swing, and plays the swing back in slow motion with the results. From the side the lean comes from the phone's motion sensor, so iPhones ask to use it. If you say no, everything else still works. "Stop and check" ends it by hand. Tempo from a live recording is rougher than from an uploaded slow-motion video.
@@ -77,6 +87,10 @@ Results are read out loud in a session. The speaker button turns that off. Only 
 
 "Save or share with lines" on a result makes a video of the swing with the lines drawn on it. It's made in the browser by playing the swing once, so it takes about as long as the clip. Browsers that can't record video say so.
 
+## Straightening a video
+
+A phone that leaned while filming tilts every angle. "Straighten the video" on a result has a slider and a grid to line up with a tree, wall or the horizon, and the measurements follow. From the front, the app points out a video that looks like it leans, because the golfer's feet should be level. From the side it can't tell, so check it yourself.
+
 ## Uploading
 
 A video of a minute or less is checked right away, and the swing in it is found by itself. "Check another swing in this video" lets you mark a different part. Longer videos ask for the part first.
@@ -93,11 +107,11 @@ Run `python3 -m http.server` in this folder, then open http://localhost:8000. Op
 
 ## Filming
 
-From the front, face the golfer's chest. From the side, stand behind the hands and look toward the target. The app works out which view it is. Keep the phone still and the whole body in view, and use slow motion if possible.
+From the front, face the golfer's chest. From the side, stand behind the hands and look toward the target. The app works out which view it is, and a side view that's a little off still counts. Keep the phone still and the whole body in view, and use slow motion if possible.
 
 ## Progress
 
-Every swing you check is added to Progress. Trends has a chart for each measurement, Compare plays two swings together, and Swings lists them all. The numbers and body lines are kept in the browser's local storage, and no video. The newest 300 swings keep their lines (about 4 KB each). Swings checked before lines were saved only have numbers. Checking the same video again adds the lines. "Save a backup" writes them to a file with your shot marks, goal and added golfers, and "Load a backup" adds them on another device.
+Every swing you check is added to Progress. Trends has a chart for each measurement, Compare plays two swings together, and Swings lists them all. The numbers and body lines are kept in the browser's local storage, and no video. The newest 300 swings keep their lines (about 4 KB each). Swings checked before lines were saved only have numbers. Checking the same video again adds the lines. "Save a backup" writes them to a file with your shot marks, goal and added golfers, and "Load a backup" adds them on another device. After every 10 swings that aren't backed up, the app reminds you.
 
 ## Privacy
 
@@ -127,6 +141,9 @@ Everything runs in the browser and no video is uploaded. The MediaPipe library s
 - `js/progress.js`: the progress charts and list of swings
 - `js/lines.js`: turns a swing into lines that can be kept, and fits them over another swing
 - `js/compare.js`: the two-swing viewer in Progress
+- `js/differ.js`: finds the biggest difference between two swings. No browser code
+- `js/both.js`: pairs a front and a side swing
+- `js/backup.js`: saves a backup and reminds you to
 - `js/golfers.js`: the golfers you add to compare with
 - `js/golfer-data.js`: the famous golfers' body lines
 - `js/pro-data.js`: the pro's body points. from the same video as the examples (CC0)
@@ -143,7 +160,7 @@ Everything runs in the browser and no video is uploaded. The MediaPipe library s
 - At the top of the swing the lead shoulder turns under the chin, so the arms are partly guessed there. That's why the lead arm is measured earlier.
 - Slow-motion clips need to be slowed for the whole swing. If the speed changes partway through, tempo will be wrong. The app catches the clear cases, not all of them.
 - A golfer who looks small in the picture can't be followed well. The app says so under 150 pixels from ankles to shoulders.
-- From the side, a phone that leans changes body tilt by the same number of degrees. Live recording warns about it from 4 degrees, if the phone has a motion sensor and you allow it. An uploaded side video can't be checked for this.
+- From the side, a phone that leans changes body tilt by the same number of degrees. Live recording warns about it from 4 degrees, if the phone has a motion sensor and you allow it. An uploaded side video can't be checked for this, so use "Straighten the video" if it looks tilted.
 
 ## Next
 
