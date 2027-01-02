@@ -15,12 +15,44 @@ export const METRICS = {
   hips: { name: 'Hips toward the ball', format: (v) => `${Math.round(v)}%`, good: () => [0, RANGES.hips.good], close: () => [0, RANGES.hips.close], noise: 5 },
   path: { name: 'Hand path', format: (v) => (Math.round(v) === 0 ? 'On line' : `${Math.abs(Math.round(v))}% ${v > 0 ? 'outside' : 'inside'}`), good: () => RANGES.path.good, close: () => RANGES.path.close, noise: 6 },
 };
+Object.assign(METRICS, {
+  weight: { name: 'Weight shift', format: (v) => `${Math.round(v)}%`, good: () => RANGES.weight.good, close: () => RANGES.weight.close, noise: 6 },
+  balance: { name: 'Finish balance', format: (v) => `${Math.round(v)}% moved`, good: () => [0, RANGES.balance.good], close: () => [0, RANGES.balance.close], noise: 6 },
+  plane: { name: 'Club line', format: (v) => (Math.round(v) === 0 ? 'On line' : `${Math.abs(Math.round(v))}° ${v > 0 ? 'flat' : 'steep'}`), good: () => RANGES.plane.good, close: () => RANGES.plane.close, noise: 4 },
+});
+
+// How far a reading can be off either way: about how much it moves when the same swing is read again, or filmed with fewer
+// pictures. Measured on 24 slow-motion swings. For slow motion, 60 pictures a second, and 30. Tempo's is a share of it, and a very slow
+// start is hard to place, which makes the number read high.
+const OFF_BY = {
+  tempo: [0.05, 0.08, 0.15], stance: [0.03, 0.03, 0.03], head: [2, 2, 3], sway: [2, 2, 2], weight: [2, 2, 3], balance: [2, 3, 4], arm: [4, 5, 6],
+  path: [6, 7, 10], plane: [2, 2, 2], bend: [1, 1, 1], knees: [1, 1, 2], posture: [1, 2, 3], hips: [1, 2, 4],
+};
+// The lowest and highest a measurement could really be.
+export function sureOf(key, r) {
+  const { value } = r[key], k = r.tempo.frames >= 30 ? 0 : r.tempo.frames >= 12 ? 1 : 2;
+  const by = key === 'tempo' ? OFF_BY.tempo[k] * value : key === 'path' && r.path.rough === 'angle' ? OFF_BY.path[2] : Math.max(OFF_BY[key][k], key === 'plane' ? r.plane.spread : 0);
+  const signed = key === 'path' || key === 'plane' || key === 'weight';
+  const under = key === 'tempo' && value > 4.5 ? Math.max(by, value * 0.15) : by;
+  return [signed ? value - by : Math.max(0, value - under), key === 'arm' || key === 'knees' ? Math.min(180, value + by) : value + by];
+}
+// Those two as people read them, such as “33–43% outside”.
+export function span(key, [low, high]) {
+  const { format } = METRICS[key], whole = key !== 'tempo' && key !== 'stance', shown = (v) => (whole ? String(Math.abs(Math.round(v))) : v.toFixed(1));
+  const a = format(low), b = format(high);
+  if (a === b) return a;
+  if (!whole) return `${shown(low)}–${b}`;
+  if (key !== 'path' && key !== 'plane') return `${Math.round(low)}–${b}`.replace(/^-/, '−');
+  const [lo, hi] = [Math.round(low), Math.round(high)];
+  if (lo >= 0) return `${lo}–${b}`;
+  return hi <= 0 ? `${-hi}–${a}` : key === 'path' ? `${-lo}% in to ${hi}% out` : `${a} to ${b}`;
+}
 export const clubName = (club) => CLUBS[club]?.name ?? 'No club';
 export const dayTime = (at) => new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 export const swingLabel = (e) => `${dayTime(e.at)}${e.club ? `, ${clubName(e.club).toLowerCase()}` : ''}`;
 export const VIEWS = {
-  front: { name: 'Front view', metrics: ['tempo', 'stance', 'head', 'sway', 'arm'] },
-  side: { name: 'Side view', metrics: ['tempo', 'path', 'bend', 'knees', 'posture', 'hips'] },
+  front: { name: 'Front view', metrics: ['tempo', 'stance', 'head', 'sway', 'weight', 'arm', 'balance'] },
+  side: { name: 'Side view', metrics: ['tempo', 'path', 'plane', 'bend', 'knees', 'posture', 'hips', 'balance'] },
 };
 
 // How each shot can be marked.
@@ -38,6 +70,15 @@ const DRILLS = {
   },
   head: { high: ['Keep your head steadier', 'Without a club, rest your forehead lightly against a wall and turn your shoulders back and through. Then copy that feeling with slow swings.'] },
   sway: { high: ['Turn your hips instead of sliding', 'Stand with the outside of your trail hip almost touching a wall or your golf bag. Make a backswing without bumping into it.'] },
+  weight: {
+    low: ['Move onto your front foot', 'Make slow swings and finish with your chest facing the target and your back heel off the ground. You should be able to lift your back foot without falling.'],
+    high: ['Turn through instead of sliding', 'Stand with your front hip a few inches from a wall. Swing through slowly, so your hip turns and only just touches it.'],
+  },
+  balance: { high: ['Hold your finish', 'Swing at three-quarter speed and stay in your finish while you count to three. If you have to step, slow down until you don’t.'] },
+  plane: {
+    low: ['Let the club drop behind you', 'Make slow downswings and stop when your lead arm is level with the ground. The end of the grip should point at the ball, not at your feet.'],
+    high: ['Keep the club more in front of you', 'Make slow downswings and stop when your lead arm is level with the ground. The end of the grip should point at the ball, not past it.'],
+  },
   arm: { low: ['Keep your lead arm straighter', 'Shorten your backswing and stop as soon as your lead arm starts to bend. A shorter swing with a firm arm is easier to repeat.'] },
   bend: {
     low: ['Tilt forward more at setup', 'Hold a club across the front of your hips and push your hips back until your arms hang freely. Tilt from the hips, not the waist.'],
@@ -84,7 +125,7 @@ export function describe(r, recorded = false) {
     : 'The video starts after your swing does, so the backswing can’t be timed. Leave a second of stillness before you start.'; }
   else if (tempo.partly) t.note = 'This may be wrong. It’s what a video looks like when only part of the swing is slowed down. In your phone’s photo editor, slow down the whole swing, then check it again.';
   else if (tempo.frames < 12) t.note = Number.isFinite(tempo.high)
-    ? `Rough reading: the downswing is only ${tempo.frames} frames long, so the real number could be anywhere from ${tempo.low.toFixed(1)} to ${tempo.high.toFixed(1)}. An uploaded slow-motion video is more exact.`
+    ? `Rough reading: the downswing is only ${tempo.frames} pictures long. An uploaded slow-motion video is more exact.`
     : 'Rough reading: the downswing is too few frames to time well. An uploaded slow-motion video is more exact.';
   else if (recorded) t.note = 'Rough reading: live video has few frames of the downswing. An uploaded slow-motion video is more exact.';
   else if (r.view !== 'front' && r.view !== 'side') t.note = 'Tempo is less exact from this angle.';
@@ -125,6 +166,20 @@ export function describe(r, recorded = false) {
     off: sway.value / RANGES.sway.good,
   });
 
+  const { weight } = r, moved = Math.round(weight.value), behind = weight.value - weight.head, [least, most] = RANGES.weight.good;
+  list.push({
+    scale: bar(-10, 80, weight.value, RANGES.weight),
+    id: 'weight', moment: 'impact', name: METRICS.weight.name, grade: weight.grade, value: METRICS.weight.format(weight.value),
+    text: weight.grade === 'angle' ? ANGLE
+      : `${moved < 1 ? 'Your hips hadn’t moved toward the target by impact.' : `By impact, your hips had moved ${moved}% of your shoulder width toward the target.`} ${least}% to ${most}% is usual.${
+        behind >= 20 ? ' Your head stayed behind them, which is what good players do.'
+          : weight.head < 15 ? ''
+            : weight.value >= least ? ` Your head went along (${pct(weight.head)}), so your whole body slid forward. Good players’ hips move and their head stays back.`
+              : ` Your head moved forward by itself (${pct(weight.head)}), so your upper body may be leaning over the ball.`}`,
+    drill: DRILLS.weight[weight.value > most ? 'high' : 'low'],
+    off: 1 + (weight.value > most ? weight.value - most : least - weight.value) / 12,
+  });
+
   const a = {
     scale: bar(90, 180, arm.value, { good: [RANGES.arm.good, 180], close: [RANGES.arm.close, 180] }),
     id: 'arm', moment: 'arm', name: 'Lead arm', grade: arm.grade, value: `${Math.round(arm.value)}°`,
@@ -140,17 +195,39 @@ export function describe(r, recorded = false) {
     list.length = 1; // only tempo is shared with the front view
     list.push(...describeSide(r, bar, upTo));
   }
+  if (r.view === 'front' || r.view === 'side') {
+    const { balance } = r, share = Math.round(balance.value), what = balance.foot ? 'back foot' : 'hips';
+    list.push({
+      scale: bar(0, 60, balance.value, upTo(RANGES.balance.good, RANGES.balance.close)),
+      id: 'balance', moment: 'balance', name: METRICS.balance.name, grade: balance.grade, value: balance.grade === 'unsure' ? '–' : METRICS.balance.format(balance.value),
+      text: balance.grade === 'unsure' ? 'The video ends too soon after your finish. Hold your finish and keep filming for 2 seconds.'
+        : balance.grade === 'good' ? `You held your finish. In the second after it, your feet and hips moved ${share}% of your upper body length, and under ${RANGES.balance.good}% is steady.`
+          : `Your ${what} moved ${share}% of your upper body length in the second after your finish${balance.when == null ? '' : `, starting about ${Math.max(0.1, balance.when).toFixed(1)}s in`}. Under ${RANGES.balance.good}% is steady.`,
+      drill: DRILLS.balance.high,
+      off: balance.value / RANGES.balance.good / 1.5, // a step at the end matters less than what led to it
+    });
+  }
   for (const m of list) {
     m.verdict = VERDICT[m.grade];
     [m.title, m.fix] = m.drill;
     if (m.grade === 'angle') m.value = '–';
-    if (m.value === '–') m.scale = null;
+    if (m.value === '–') { m.scale = null; continue; }
+    if (m.grade === 'club' && !Number.isFinite(r[m.id].value)) continue;
+    const ends = sureOf(m.id, r), good = METRICS[m.id].good(r.club);
+    m.shown = span(m.id, ends);
+    m.edge = Boolean(good) && ['good', 'close'].includes(m.grade) && ends.some((v) => inside(m.id, v, good) !== (m.grade === 'good'));
   }
 
   const rank = { work: 2, close: 1 };
   // A borderline tempo or hand path from a rough reading isn't solid enough to tell someone to work on it.
   const focus = list.filter((m) => rank[m.grade] && !(m.note && (m.grade === 'close' || (m.id === 'tempo' && tempo.partly)))).sort((x, y) => rank[y.grade] - rank[x.grade] || y.off - x.off)[0] ?? null;
   return { list, focus };
+}
+
+// Whether a number is in a range, judged the way it's shown.
+export function inside(key, value, [low, high]) {
+  const shown = key === 'tempo' || key === 'stance' ? Number(value.toFixed(1)) : Math.round(value);
+  return shown >= low && shown <= high;
 }
 
 // The result in a sentence or two. goal: the measurement being practiced, if any.
@@ -166,11 +243,12 @@ export function summed({ list, focus }, goal, say = (value) => value) {
   ].filter(Boolean).map((s) => `${s}.`).join(' ');
 }
 
-function describeSide({ path, bend, knees, posture, hips }, bar, upTo) {
+function describeSide({ path, plane, bend, knees, posture, hips }, bar, upTo) {
   const outside = (v, [lo, hi]) => (v < lo ? lo - v : Math.max(0, v - hi));
   const low = bend.value < RANGES.bend.good[0], straight = knees.value > RANGES.knees.good[1];
   const make = (id, moment, m, rest) => ({ id, moment, name: METRICS[id].name, grade: m.grade, value: METRICS[id].format(m.value), ...rest });
-  const gap = Math.round(path.value), [inside, outside_] = RANGES.path.good, clue = ' The club isn’t tracked, so this is a clue from your hands, not your club’s exact path.';
+  const gap = Math.round(path.value), [inside, outside_] = RANGES.path.good, followed = plane && plane.grade !== 'unsure',
+    clue = followed ? ' “Club line” below is about the club itself.' : ' This is a clue from your hands, not your club’s exact path. In a slow-motion video, the app follows the club too.';
   const route = make('path', 'path', path, {
     scale: bar(-55, 55, path.value, RANGES.path),
     text: path.grade === 'unsure' ? 'Your hands weren’t clear enough to follow up and down.'
@@ -184,8 +262,17 @@ function describeSide({ path, bend, knees, posture, hips }, bar, upTo) {
   if (path.grade === 'unsure') route.value = '–';
   else if (path.rough) route.note = path.rough === 'few' ? 'Rough reading: at normal speed there are only a few pictures of the downswing, so this can be off by about 10. Slow motion is more exact.'
     : 'Rough reading: the camera was a little off to the side. Put it straight behind your hands, looking at the target.';
+  const tilt = plane && Math.round(plane.value), [steepest, flattest] = RANGES.plane.good;
   return [
     route,
+    ...(plane ? [make('plane', 'plane', plane, {
+      ...(followed ? {} : { value: '–' }),
+      scale: bar(-32, 32, plane.value, RANGES.plane),
+      text: !followed ? 'The club couldn’t be followed clearly on the way down. A plain background, good light and the slowest slow motion help.'
+        : `Halfway down, your club pointed ${Math.abs(tilt) < 3 ? 'right at the ball, which is what you want.' : `${Math.abs(tilt)}° ${tilt > 0 ? 'flatter than a line to the ball, so it pointed past it.' : 'steeper than a line to the ball, so it pointed between the ball and your feet.'}`} Within ${flattest}° is fine. The camera’s position changes this, so film from straight behind your hands.`,
+      drill: DRILLS.plane[plane.value < steepest ? 'low' : 'high'],
+      off: 1 + outside(plane.value, RANGES.plane.good) / 7,
+    })] : []),
     make('bend', 'setup', bend, {
       scale: bar(5, 65, bend.value, RANGES.bend),
       text: `Your upper body tilts forward ${Math.round(bend.value)}° over the ball. About ${RANGES.bend.good[0]}° to ${RANGES.bend.good[1]}° is fine.`,

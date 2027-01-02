@@ -256,7 +256,7 @@ progress::-moz-progress-bar { background: #3ecf91; }
 .good { color: var(--good); } .close { color: var(--close); } .work { color: var(--work); } .unsure, .angle, .club-needed { color: var(--soft); }
 .key { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin: 0 .25rem 1rem; }
 .key span::before { content: ""; display: inline-block; width: .625rem; height: .625rem; border-radius: 50%; margin-right: .375rem; background: var(--dot); }
-.key .lead-key { --dot: var(--lead); } .key .trail-key { --dot: var(--trail); } .key .good-key { --dot: var(--band-good); } .key .back-key { --dot: #2fc283; } .key .down-key { --dot: #f0508f; }
+.key .lead-key { --dot: var(--lead); } .key .trail-key { --dot: var(--trail); } .key .good-key { --dot: var(--band-good); } .key .back-key { --dot: #2fc283; } .key .down-key { --dot: #f0508f; } .key .club-key { --dot: #ffe600; }
 .shot { margin-bottom: 1rem; }
 .shot h3 { font-size: 1rem; margin: 0 0 .5rem .25rem; }
 #results > .main, #results > .notice { margin-bottom: 1rem; }

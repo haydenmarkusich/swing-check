@@ -133,7 +133,7 @@ export function linesOf(frames, moments, result) {
 // An entry for pro-data.js. Used by tests/make-pro.html.
 export function makePro(about, frames, moments) {
   const result = measure(frames, moments, about.club);
-  const values = Object.fromEntries(VIEWS[result.view].metrics.map((m) => [m, Math.round(result[m].value * 100) / 100]));
+  const values = Object.fromEntries(VIEWS[result.view].metrics.filter((m) => result[m] && result[m].grade !== 'unsure').map((m) => [m, Math.round(result[m].value * 100) / 100]));
   return { ...about, view: result.view, values, frames: linesOf(steady(frames, moments), moments, result) };
 }
 

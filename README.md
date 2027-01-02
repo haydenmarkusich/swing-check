@@ -1,6 +1,6 @@
 # Swing Check
 
-Checks a golf swing from a video. It tracks the body, finds setup, top, impact and finish, and measures tempo plus four more things from the front, or five from the side. You choose the club, which sets the range for stance width and gives the head a little more room with a driver:
+Checks a golf swing from a video. It tracks the body, finds setup, top, impact and finish, and measures tempo plus six more things from the front or the side. In slow motion from the side, it follows the club too. You choose the club, which sets the range for stance width and gives the head a little more room with a driver:
 
 | | What it measures | Good |
 |---|---|---|
@@ -8,24 +8,41 @@ Checks a golf swing from a video. It tracks the body, finds setup, top, impact a
 | Stance width | Distance between the ankles compared with the shoulders | depends on the club |
 | Head movement | Furthest the head drifts sideways before impact | under 20% of shoulder width |
 | Sway | How far the hips slide away from the target in the backswing | under 15% of shoulder width |
+| Weight shift | How far the hips have moved toward the target by impact, and whether the head went with them | 14% to 50% of shoulder width |
 | Lead arm | Elbow angle when the arm is level with the ground | 145° or more |
 | Hand path (side) | How far outside the line of the backswing the hands come down, compared with upper body length | 33% inside to 20% outside |
 | Body tilt (side) | How far the upper body tilts forward at setup | 24° to 45° |
 | Knee bend (side) | Knee angle at setup, 180° is straight | 140° to 168° |
 | Posture lost (side) | Tilt lost between setup and impact | up to 6° |
 | Hips toward the ball (side) | How far the hips move at the ball by impact, compared with upper body length | up to 12% |
+| Club line (side, slow motion) | Where the club points on the way down, compared with a line from the hands to the ball | within 15° |
+| Finish balance | How much the back foot or hips move in the second after the finish, compared with upper body length | up to 15% |
 
 The ranges are starting points based on common coaching advice. They are all in `RANGES` and `CLUBS` at the top of `js/swing.js`.
 
 **Try it:** [haydenmarkusich.github.io/swing-check](https://haydenmarkusich.github.io/swing-check/). Tap an example to watch it check a pro. It has three screens: Check, Practice and Progress.
 
+## How sure a number is
+
+Each number is shown as a range, such as 32–44% outside. That's about how much it moves when the same swing is read again or filmed with fewer pictures, so the range is wider at normal speed (`OFF_BY` in `js/advice.js`). The range covers the reading, not a camera in the wrong place. A backswing that starts very slowly is hard to time, so a tempo over 4.5 gets extra room on the low side.
+
+## Several swings together
+
+With 3 or more swings from the same side with the same club, "Work on this first" goes by the middle numbers of the newest 5 from the last 30 days, so one odd swing or rough reading doesn't decide it. Until then it goes by the one swing, and says so.
+
 ## Over the top
 
 From the side, the app draws where the hands go back (green) and come down (pink). In an over-the-top swing, the hands go out toward the ball as the downswing starts, so the pink line is on the ball side of the green one. Only the first part of the downswing counts, from 90% of the way up down to 55%, because near the ball everyone's hands are farther out than they were going back. The LPGA pro in the examples is on the line with an iron and about 11% inside it with a driver.
 
-The club itself isn't tracked, so this is a clue from the hands and not a measurement of the club's path. The good range comes from the famous golfers in the app: in 14 side swings their hands came down between 32% inside and 19% outside. Up to 45% inside or 30% outside is called close, and only more than that needs work.
+This is a clue from the hands and not a measurement of the club's path. The good range comes from the famous golfers in the app: in 14 side swings their hands came down between 32% inside and 19% outside. Up to 45% inside or 30% outside is called close, and only more than that needs work.
 
-At normal speed there are only about six pictures of a downswing, so the number can be off by 6 or so, and sometimes more. The app puts a ~ in front of it and says so when there are too few pictures or the camera wasn't straight behind the hands. Slow motion fixes the first one.
+At normal speed there are only about six pictures of a downswing, so the number can be off by 10 or so, and sometimes more. The app shows a wider range and says so when there are too few pictures or the camera wasn't straight behind the hands. Slow motion fixes the first one.
+
+## Following the club
+
+The club is a blur at normal speed, so it's only followed in an uploaded side video with at least 24 pictures of the downswing, which means slow motion. `js/club.js` looks for a thin straight line that starts at the hands, leaves out lines that were already there earlier, and picks the directions that fit the whole swing best. It doesn't work from the front, where people and trees behind the golfer look too much like a shaft.
+
+"Club line" is the middle angle between the club and a line from the hands to the ball while the hands come down. Flat means the club points past the ball, and steep means it points between the ball and the feet. It was clear in 10 of 12 side videos of the famous golfers, all between 15° steep and 13° flat, and the good range comes from those. When it isn't clear, the app says so and draws nothing. The clubhead and ball aren't followed.
 
 ## How tempo is timed
 
@@ -120,6 +137,7 @@ Everything runs in the browser and no video is uploaded. The MediaPipe library s
 ## Files
 
 - `js/swing.js`: finds the swing and measures it. No browser code.
+- `js/club.js`: follows the club in slow-motion side videos
 - `js/pose.js`: reads the video. It reads about 30 pictures a second, then every picture around the downswing
 - `js/tracker.js`, `js/track-worker.js`: the body tracker, in the background where the browser allows it
 - `js/home.js`: the start screen
@@ -154,14 +172,12 @@ Everything runs in the browser and no video is uploaded. The MediaPipe library s
 
 ## Known limits
 
-- The club and ball aren't tracked, so the app can't tell which club you're using. You choose it.
+- The app can't tell which club you're using. You choose it.
+- Shoulder turn isn't measured. It was tested on the famous golfers, and from one camera it read 33° to 72° for turns that are really about 90°.
+- Weight shift is how the hips move. A video can't show how much weight is on each foot.
 - The pro comparison is only as good as the camera angle. Filming from a slightly different spot shifts the lines.
 - It's made for full swings, not putts, chips or pitches.
 - At the top of the swing the lead shoulder turns under the chin, so the arms are partly guessed there. That's why the lead arm is measured earlier.
 - Slow-motion clips need to be slowed for the whole swing. If the speed changes partway through, tempo will be wrong. The app catches the clear cases, not all of them.
 - A golfer who looks small in the picture can't be followed well. The app says so under 150 pixels from ankles to shoulders.
 - From the side, a phone that leans changes body tilt by the same number of degrees. Live recording warns about it from 4 degrees, if the phone has a motion sensor and you allow it. An uploaded side video can't be checked for this, so use "Straighten the video" if it looks tilted.
-
-## Next
-
-Club and swing path from the side, which needs a model trained to see the club.

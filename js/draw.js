@@ -52,6 +52,25 @@ export function handTrail(ctx, { x, y, setup, peak, impact }, at, h) {
   }
 }
 
+// Side view in slow motion: the club, wherever it was seen clearly. marks come from club.js.
+export const CLUB_COLOR = '#ffe600';
+export function clubLine(ctx, marks, t, h) {
+  const n = marks.findLastIndex((m) => m.t <= t), a = marks[n], b = marks[n + 1];
+  if (!a?.sure || !b?.sure) return;
+  const k = (t - a.t) / (b.t - a.t), at = (i) => [(a.p[i].x + (b.p[i].x - a.p[i].x) * k) * h, (a.p[i].y + (b.p[i].y - a.p[i].y) * k) * h];
+  ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(...at(0)); ctx.lineTo(...at(1));
+  ctx.strokeStyle = 'rgb(0 0 0 / .4)'; ctx.lineWidth = h * 0.0085; ctx.stroke();
+  ctx.strokeStyle = CLUB_COLOR; ctx.lineWidth = h * 0.0045; ctx.stroke();
+}
+// A dashed line from the hands to the ball, which the club should point along on the way down.
+export function ballLine(ctx, marks, ball, t, h) {
+  const n = marks.findLastIndex((m) => m.t <= t), at = marks[Math.max(0, n)].p[0];
+  ctx.beginPath(); ctx.moveTo(at.x * h, at.y * h); ctx.lineTo(ball.x * h, ball.y * h);
+  ctx.strokeStyle = CLUB_COLOR; ctx.lineWidth = h * 0.0025; ctx.setLineDash([h * 0.008, h * 0.01]); ctx.globalAlpha = 0.8; ctx.stroke();
+  ctx.setLineDash([]); ctx.globalAlpha = 1;
+}
+
 // Plain rings for the heads, for when there's no picture to see them in.
 export function head(ctx, p, r, h, weight = 1) {
   const q = headOf(p);

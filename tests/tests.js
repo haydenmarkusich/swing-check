@@ -1,7 +1,7 @@
 // Draws made-up swings with known tempo, head movement, sway and arm bend, then checks
 // that the analysis reads the same numbers back.
 import { findMoments, measure, indexAt, median, fillGaps, blend, turned, splitAtCuts, turningPoints, finishedSwing, framing, SwingError, CLUBS } from '../js/swing.js';
-import { describe, spoken, drillFor, METRICS, VIEWS } from '../js/advice.js';
+import { describe, spoken, drillFor, span, sureOf, METRICS, VIEWS } from '../js/advice.js';
 import { consistency, goodShots, goalProgress, inRange, judged } from '../js/insights.js';
 import { steady, follow, unswap } from '../js/steady.js';
 import { trend, backup, restore, all, keep, setShot } from '../js/history.js';
@@ -9,8 +9,9 @@ import { added, addGolfer, removeGolfer, rivals } from '../js/golfers.js';
 import { GOLFERS } from '../js/golfer-data.js';
 import { leaning } from '../js/level.js';
 import { biggest } from '../js/differ.js';
-import { partners, firstThing } from '../js/both.js';
+import { partners, firstThing, advise } from '../js/both.js';
 import { unsaved, notNow } from '../js/backup.js';
+import { shaftScores, bestRun, canFollow } from '../js/club.js';
 import { PROS, makePro, fitted, sized, timeOf, standing, linesOf, pack, unpack, isPacked } from '../js/lines.js';
 
 const out = document.getElementById('out');
@@ -32,7 +33,7 @@ const ease = (k) => (1 - Math.cos(Math.PI * Math.min(1, Math.max(0, k)))) / 2;
 
 // Right-handed, face-on, target to the right of the picture unless lefty.
 function swing({ fps = 60, wait = 1, back = 0.8, down = 0.27, through = 0.45, after = 0.6, slow = 1, head = 0, sway = 0,
-  bend = 0, lefty = false, sideOn = false, noise = 0.0015, pan = 0, feet = 1.25 } = {}) {
+  shift = 0, lean = 0, step = 0, bend = 0, lefty = false, sideOn = false, noise = 0.0015, pan = 0, feet = 1.25 } = {}) {
   const SH = 0.16, T = 0.24; // shoulder width and torso length
   const end = (wait + back + down + through + after) * slow;
   const frames = [];
@@ -42,13 +43,13 @@ function swing({ fps = 60, wait = 1, back = 0.8, down = 0.27, through = 0.45, af
     const d = s <= back ? 0 : Math.min(1, (s - back) / down) ** 1.6;
     const f = Math.sin((Math.PI / 2) * Math.min(1, Math.max(0, (s - back - down) / through))); // the hands don't stop at the ball
     const turn = s <= back ? -b * 2.5 : s <= back + down ? -2.5 * (1 - d) : f * 2.5; // hand angle from straight down
-    const hips = { x: 0.5 - sway * SH * b * (1 - d), y: 0.55 };
+    const hips = { x: 0.5 - sway * SH * b * (1 - d) + shift * SH * d, y: 0.55 };
     const neck = { x: 0.5, y: hips.y - T };
     const hand = { x: neck.x + Math.sin(turn) * 0.27, y: neck.y + 0.02 + Math.cos(turn) * 0.27 };
     const w = sideOn ? SH * 0.2 : SH;
     const p = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, v: 1 }));
     const set = (j, x, y) => { p[j] = { x, y, v: 1 }; };
-    const headX = 0.5 - head * SH * b * (1 - d);
+    const headX = 0.5 - head * SH * b * (1 - d) + lean * SH * d;
     set(7, headX + 0.02, neck.y - 0.09); set(8, headX - 0.02, neck.y - 0.09);
     set(11, neck.x + w / 2, neck.y); set(12, neck.x - w / 2, neck.y);
     set(15, hand.x, hand.y); set(16, hand.x, hand.y);
@@ -58,7 +59,7 @@ function swing({ fps = 60, wait = 1, back = 0.8, down = 0.27, through = 0.45, af
       set(el, (a.x + hand.x) / 2 - ((hand.y - a.y) / len) * off, (a.y + hand.y) / 2 + ((hand.x - a.x) / len) * off);
     }
     set(23, hips.x + 0.04, hips.y); set(24, hips.x - 0.04, hips.y);
-    set(27, 0.5 + (feet * SH) / 2, 0.95); set(28, 0.5 - (feet * SH) / 2, 0.95);
+    set(27, 0.5 + (feet * SH) / 2, 0.95); set(28, 0.5 - (feet * SH) / 2 + (s > back + down + through + 0.5 ? step * T : 0), 0.95);
     for (const q of p) { q.x += rand() * noise + pan * t; q.y += rand() * noise; }
     if (lefty) {
       for (const q of p) q.x = 1 - q.x;
@@ -223,7 +224,7 @@ test('live: a swing is noticed soon after it ends, and not before', () => {
     const f = swing({ fps, wait: 2, after: 1.5 }); // impact at 3.07 s, finish at about 3.5 s
     const seen = f.findIndex((_, i) => i > 20 && finishedSwing(f.slice(0, i + 1)));
     if (seen < 0) throw new Error(`never noticed at ${fps} fps`);
-    near(f[seen].t, 3.95, 0.3, `noticed at ${fps} fps`);
+    near(f[seen].t, 4.25, 0.3, `noticed at ${fps} fps`);
   }
 });
 test('live: standing, a waggle and a half swing back do not count', () => {
@@ -329,7 +330,7 @@ test('a leaning video can be straightened, and a leaning front view is noticed',
 test('side view: the right advice is shown, and hips moving back is not a fault', () => {
   same(readSide({ push: -0.3 }).hips.value, 0, 'hips back');
   const d = describe(readSide({ lose: 15 }));
-  same(d.list.map((m) => m.id).join(), VIEWS.side.metrics.join(), 'rows'); same(d.focus.id, 'posture', 'focus');
+  same(d.list.map((m) => m.id).join(), VIEWS.side.metrics.filter((k) => k !== 'plane').join(), 'rows'); same(d.focus.id, 'posture', 'focus');
   same(describe(read({}).r).list.map((m) => m.id).join(), VIEWS.front.metrics.join(), 'front rows');
 });
 test('trends need 6 swings, ignore small changes and know which way is good', () => {
@@ -389,14 +390,82 @@ test('the biggest difference is named, at the right moment, and alike swings say
   const s = read({ fps: 60 }), t = { frames: s.f, moments: s.m };
   near(timeOf(24, t), s.f[s.m.top].t, 0.001, 'top'); near(timeOf(44, t), s.f[s.m.impact].t, 0.001, 'impact'); near(timeOf(0, t), s.f[s.m.setup].t, 0.001, 'setup');
 });
+test('weight shift: hips toward the target by impact, and whether the head went along', () => {
+  for (const lefty of [false, true]) {
+    const { weight } = read({ shift: 0.3, lefty }).r;
+    near(weight.value, 30, 4, 'hips'); near(weight.head, 0, 4, 'head'); same(weight.grade, 'good', 'grade');
+  }
+  const text = (o) => describe(read(o).r).list.find((m) => m.id === 'weight').text;
+  same(/stayed behind/.test(text({ shift: 0.3 })), true, 'head stayed'); same(/went along/.test(text({ shift: 0.3, lean: 0.3 })), true, 'head went along');
+  same(/by itself/.test(text({ shift: 0, lean: 0.3 })), true, 'only the head'); same(read({ shift: 0 }).r.weight.grade, 'work', 'stayed back'); same(read({ shift: 0.9 }).r.weight.grade, 'work', 'slid');
+});
+test('finish balance: a held finish, a step, and a video that ends too soon', () => {
+  const held = read({ after: 1.5 }).r.balance, out = read({ after: 1.5, step: 0.5 }).r.balance;
+  same(held.grade, 'good', 'held'); same(out.grade, 'work', 'step'); same(out.foot, true, 'the foot'); near(out.value, 50, 6, 'how far');
+  same(read({ after: 0.3 }).r.balance.grade, 'unsure', 'too soon'); same(read({ after: 1.5, step: 0.5, slow: 8 }).r.balance.grade, 'work', 'slow motion');
+  same(read({ after: 1.5, step: 0.5, pan: 0.04 }).r.balance.grade, 'work', 'moving camera'); same(read({ after: 1.5, pan: 0.04 }).r.balance.grade, 'good', 'held, moving camera');
+});
+test('a slow practice swing in slow motion isn’t taken for faster video', () => {
+  same(read({ back: 1.3, down: 0.28, slow: 8, fps: 30 }).r.slowdown, 8, 'slow backswing'); same(read({ back: 0.75, down: 0.16, slow: 8, fps: 30 }).r.slowdown, 8, 'quick downswing');
+});
+test('ranges are written the way people say them', () => {
+  const is = (key, ends, want) => same(span(key, ends), want, key);
+  is('path', [33, 43], '33–43% outside'); is('path', [-43, -33], '33–43% inside'); is('path', [-4, 6], '4% in to 6% out'); is('path', [0, 8], '0–8% outside'); is('path', [-8, 0], '0–8% inside');
+  is('tempo', [2.8, 3.3], '2.8–3.3 to 1'); is('arm', [150, 160], '150–160°'); is('head', [7, 7.2], '7%'); is('weight', [-3, 3], '−3–3%');
+  for (const o of [{ fps: 30 }, { fps: 60 }, { fps: 30, slow: 8 }]) for (const r of [read(o).r, readSide(o)]) for (const k of VIEWS[r.view].metrics) if (r[k]) {
+    const [low, high] = sureOf(k, r); same(low <= r[k].value && high >= r[k].value, true, `${k} inside its own range`);
+  }
+  const wide = (fps) => { const r = readSide({ fps }), [a, b] = sureOf('path', r); return b - a; };
+  same(wide(30) > wide(240), true, 'surer with more pictures');
+});
+test('advice comes from several swings once there are three, and one odd swing doesn’t decide it', () => {
+  const e = (n, values, more = {}) => ({ id: `s${n}`, view: 'front', club: 'iron', at: new Date(2026, 5, 1, n).toISOString(), values: { tempo: 3, head: 10, sway: 5, weight: 25, arm: 160, ...values }, ...more });
+  const odd = [e(1, {}), e(2, {}), e(3, { head: 60 })], same3 = [e(1, { sway: 26 }), e(2, { sway: 28 }), e(3, { head: 60, sway: 27 })];
+  same(advise(odd[1], odd), null, 'two are too few'); same(advise(odd[2], odd).focus, null, 'one odd swing');
+  const told = advise(same3[2], same3); same(told.focus.key, 'sway', 'what keeps happening'); same(told.focus.out, 3, 'how often'); same(/your last 3 .*3 of 3.*27%/.test(told.why), true, 'why');
+  same(firstThing([odd.slice(1)]).key, 'head', 'the newest of two'); same(firstThing([[odd[2], odd[0]]]), null, 'not the older one');
+  const gaps = [e(1, { balance: 40 }), e(2, { balance: 4 }), e(3, {})]; same(advise(gaps[2], gaps).focus, null, 'two numbers are too few');
+  same(advise(e(4, {}, { club: '' }), same3), null, 'no club'); same(advise(e(4, {}, { club: 'driver' }), same3), null, 'another club');
+  same(advise(e(24 * 40, {}), [...same3, e(24 * 40, {})]), null, 'long ago');
+  const many = Array.from({ length: 9 }, (_, n) => e(n + 1, { sway: n < 4 ? 40 : 5 })); same(advise(many[8], many).count, 5, 'the last five'); same(advise(many[8], many).focus, null, 'old ones don’t count');
+});
+// A picture with a soft background and a thin bright line from the hands.
+const shaftPicture = (deg, { long = 90, post = true } = {}) => {
+  const w = 300, h = 300, g = new Uint8Array(w * h), a = deg * Math.PI / 180, ux = Math.cos(a), uy = Math.sin(a);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const dx = x - 150, dy = y - 150, along = dx * ux + dy * uy, across = Math.abs(dx * uy - dy * ux);
+    g[y * w + x] = 90 + 10 * Math.sin(x / 40) + (post && Math.abs(x - 158) < 1.5 ? 90 : 0) + (along > 8 && along < long && across < 1.5 ? 90 : 0);
+  }
+  return g;
+};
+test('the club is found in a picture, and a post behind it is not', () => {
+  const ways = [60, 75, 200, 230, 260], pics = ways.map((d) => shaftPicture(d));
+  const scores = pics.map((g, i) => shaftScores(g, 300, 300, { x: 150, y: 150 }, 60, { near: pics.filter((_, k) => Math.abs(k - i) === 1), far: pics.filter((_, k) => Math.abs(k - i) >= 2) }));
+  bestRun(scores.map((s) => s.score), ways.map(() => 0.5)).forEach((a, i) => { const d = Math.abs((a * 2 - ways[i] + 540) % 360 - 180); if (d > 4) throw new Error(`${ways[i]} read as ${a * 2}`); });
+  const none = shaftScores(shaftPicture(0, { long: 0, post: false }), 300, 300, { x: 150, y: 150 }, 60);
+  same(Math.max(...none.score) < 6, true, 'no club, no line');
+});
+test('the club is only followed from the side with enough pictures, and its line is compared with the ball', () => {
+  for (const faces of [1, -1]) {
+    const f = sideSwing({ faces, fps: 240 }), m = findMoments(f), found = { frames: f, moments: m, fps: 240 }, r0 = measure(f, m);
+    same(canFollow(found, 'side'), true, 'slow motion'); same(canFollow(found, 'front'), false, 'front'); same(canFollow({ ...found, fps: 30 }, 'side'), false, 'normal speed'); same('plane' in r0, false, 'no club line without the club');
+    const hand = (i) => ({ x: (f[i].p[15].x + f[i].p[16].x) / 2, y: (f[i].p[15].y + f[i].p[16].y) / 2 }), foot = (f[m.setup].p[27].y + f[m.setup].p[28].y) / 2, from = hand(m.setup);
+    const ball = { x: from.x + faces * 0.16, y: foot + 0.03 };
+    const marks = (turn) => f.slice(0, m.impact + 1).map((z, i) => { const h = hand(i), a = Math.atan2(h.y - ball.y, h.x - ball.x) + (i > m.top ? turn * faces * Math.PI / 180 : 0), way = i < m.setup + 8 ? a + Math.PI : a; return { t: z.t, sure: true, p: [h, { x: h.x + Math.cos(way) * 0.25, y: h.y + Math.sin(way) * 0.25 }] }; });
+    const on = measure(f, m, 'iron', undefined, marks(0)).plane, one = measure(f, m, 'iron', undefined, marks(25)).plane, other = measure(f, m, 'iron', undefined, marks(-25)).plane;
+    near(on.value, 0, 3, 'at the ball'); same(on.grade, 'good', 'grade'); near(Math.abs(one.value), 25, 4, 'turned'); same(Math.sign(one.value), -Math.sign(other.value), 'flat and steep differ');
+    same(describe(measure(f, m, 'iron', undefined, marks(0))).list.some((x) => x.id === 'plane'), true, 'shown');
+    same(measure(f, m, 'iron', undefined, marks(0).map((s) => ({ ...s, sure: false }))).plane.grade, 'unsure', 'not seen');
+  }
+});
 test('a front and a side swing share one thing to work on', () => {
   const e = (id, view, club, hour, values) => ({ id, view, club, at: new Date(2026, 5, 1, hour).toISOString(), values });
   const front = e('f', 'front', 'iron', 10, { tempo: 3, stance: 1.2, head: 26, sway: 5, arm: 160 });
   const side = e('s', 'side', 'iron', 11, { tempo: 2.2, path: 25, bend: 35, knees: 155, posture: 15, hips: 5 });
   same(partners(front, [front, e('a', 'side', 'iron', 2, {}), side, e('b', 'side', 'driver', 10, {}), e('c', 'front', 'iron', 10, {})]).map((o) => o.id).join(), 's,a', 'same club, other view, closest first');
-  const first = firstThing([front, side]);
+  const first = firstThing([[front], [side]]);
   same(first.key, 'posture', 'worst one'); same(first.view, 'side', 'view');
-  same(firstThing([{ ...front, values: { head: 10 } }, { ...side, values: { tempo: 2.2, path: 25 } }]), null, 'rough ones don’t count when they’re close');
+  same(firstThing([[{ ...front, values: { head: 10 } }], [{ ...side, values: { tempo: 2.2, path: 25 } }]]), null, 'rough ones don’t count when they’re close');
   same(judged('head', 24, 'driver').grade, 'good', 'driver room'); same(judged('head', 30, 'iron').grade, 'close', 'close'); same(judged('stance', 1.2, '').grade, null, 'no club');
 });
 test('the backup reminder comes after 10 new swings, and waits after Later', () => {
@@ -413,7 +482,7 @@ test('every pro swing is complete and has every number its view shows', () => {
   same(PROS.length, 4, 'swings'); same(new Set(PROS.map((p) => p.id)).size, 4, 'ids');
   for (const p of PROS) {
     same(p.frames.length, 77, p.id); same(p.frames.every((q) => q.length === 28 && q.every(Number.isFinite)), true, p.id);
-    for (const k of VIEWS[p.view].metrics) same(Number.isFinite(p.values[k]), true, `${p.id} ${k}`);
+    for (const k of VIEWS[p.view].metrics) if (k !== 'balance' && k !== 'plane') same(Number.isFinite(p.values[k]), true, `${p.id} ${k}`);
   }
 });
 

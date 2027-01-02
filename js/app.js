@@ -1,16 +1,17 @@
 import { loadTracker, warmUp } from './tracker.js';
 import { trackSwing, readRecording, clipLength, LONG_SIDE } from './pose.js';
+import { canFollow, followClub } from './club.js';
 import { MOMENTS, CLUBS, measure, indexAt, blend, turned } from './swing.js';
 import { openCamera, recordSwing } from './live.js';
 import { askLevel, watchLevel } from './level.js';
-import { skeleton, headRings, setupLines, handTrail, head, ghost, grid } from './draw.js';
+import { skeleton, headRings, setupLines, handTrail, clubLine, ballLine, head, ghost, grid } from './draw.js';
 import { describe, spoken, summed, PROBLEMS, LIVE, METRICS, VIEWS, SHOTS, swingLabel } from './advice.js';
 import { keep, usual, all, setShot, shotOf, loadFile } from './history.js';
 import { drawProgress, showPart } from './progress.js';
 import { drawHome } from './home.js';
 import { stopFigure } from './figure.js';
 import { biggest } from './differ.js';
-import { bothCard } from './both.js';
+import { advise, bothCard } from './both.js';
 import { fitted, sized, timeOf, standing, linesOf, pack, unpack } from './lines.js';
 import { newSession, addSwing, drawPractice } from './practice.js';
 import { goal, setGoal } from './goal.js';
@@ -290,9 +291,10 @@ async function sessionSwing(going, { blob, last }, cancel) {
     const found = await readRecording(replay, clip, () => {}, cancel);
     cancel.throwIfAborted();
     going.fps = found.fps; // the same camera, so this doesn't have to be worked out again
-    const measured = measure(found.frames, found.moments, club, 1), told = describe(measured, true), aim = goal()?.metric;
+    const measured = measure(found.frames, found.moments, club, 1), aim = goal()?.metric;
     const id = `live|${Date.now()}`;
     store(id, measured, found);
+    const told = toldOf(id, measured, true);
     lastSwing(addSwing(going, { id, club, blob, clip, found, summary: summed(told, aim),
       advice: told.focus ? `${told.focus.title}.` : 'Nothing big stands out.',
       headline: told.list.find((m) => m.id === aim && m.value !== '–') ?? told.list.find((m) => m.id === 'tempo') }));
@@ -409,11 +411,16 @@ async function check() {
     // The same part of the same file is the same swing, so checking it again doesn't add it twice.
     entry = source === 'example' || source === 'golfer' ? null : source === 'live' ? `live|${Date.now()}`
       : sameSwing(`${file.name}|${file.size}|${file.lastModified}|`, found.frames[found.moments.impact].t);
-    const measured = measure(found.frames, found.moments, $('club').value, found.slowdown);
+    let measured = measure(found.frames, found.moments, $('club').value, found.slowdown);
+    if (!fromCamera && canFollow(found, measured.view)) {
+      const track = (share, canvas, frame) => { report('club', share, canvas, frame); $('busyText').textContent = 'Following the club…'; };
+      found.club = await followClub(video, found, measured, track, mine.signal).catch((e) => { mine.signal.throwIfAborted(); console.error(e); }); // the rest still counts
+      measured = measure(found.frames, found.moments, $('club').value, found.slowdown, found.club);
+    }
     swing = found; result = measured;
     showResults();
     replay();
-    if (fromCamera) speak(spoken(describe(result, true), goal()?.metric));
+    if (fromCamera) speak(spoken(toldOf(entry, result, true), goal()?.metric));
   } catch (e) {
     if (mine.signal.aborted) return;
     if (!e.code) console.error(e);
@@ -423,6 +430,12 @@ async function check() {
     clearTimeout(slow);
     if (job === mine) { job = null; idle(); }
   }
+}
+
+// What to say about a swing, with the one thing to work on taken from the last few like it when there are enough.
+function toldOf(id, result, recorded) {
+  const told = describe(result, recorded), swings = id ? all() : [], group = advise(swings.find((e) => e.id === id), swings);
+  return { ...told, single: told.focus, group, focus: group ? group.focus : told.focus };
 }
 
 // The id of the swing with its impact at this time in this file: the one it was saved under before, or a new one.
@@ -523,6 +536,10 @@ function drawLines(ctx, w, h, t) {
     if (against) ghost(ctx, fitted(against.frames, swing, result, place, t), r, h);
     if (result.path) handTrail(ctx, result.path.trail, i, h);
     skeleton(ctx, p, h, result.leadIsLeft);
+    if (clubSeen()) {
+      if (!against && result.plane?.ball && i > moments.top && i < moments.impact) ballLine(ctx, swing.club, result.plane.ball, t, h);
+      clubLine(ctx, swing.club, t, h);
+    }
     if (against || (bare && result.view !== 'front')) head(ctx, p, r, h);
     if (against) { /* the setup marks would be too much on top of a second body */ }
     else if (result.view === 'front') headRings(ctx, frames[moments.setup].p, p, result.shoulders, h);
@@ -586,9 +603,9 @@ function straighten() {
 }
 $('lean').addEventListener('input', () => {
   const aspect = video.videoWidth / video.videoHeight;
-  swing.read ??= { frames: swing.frames, calm: swing.calm };
+  swing.read ??= { frames: swing.frames, calm: swing.calm, club: swing.club };
   swing.lean = +$('lean').value;
-  swing.frames = turned(swing.read.frames, swing.lean, aspect); swing.calm = turned(swing.read.calm, swing.lean, aspect);
+  swing.frames = turned(swing.read.frames, swing.lean, aspect); swing.calm = turned(swing.read.calm, swing.lean, aspect); swing.club = swing.read.club && turned(swing.read.club, swing.lean, aspect);
   leanText(); lean(); paint(video.currentTime);
 });
 $('leanDone').addEventListener('click', () => { $('level').hidden = true; refresh(swing.moments); });
@@ -612,6 +629,7 @@ function scaleBar({ min, max, value, good, close }) {
   return box;
 }
 
+const clubSeen = () => swing.club && result.plane && result.plane.grade !== 'unsure'; // a club that was only seen here and there isn't drawn
 const rate = (k) => Math.min(8, Math.max(0.1, k * result.slowdown)); // playback speed for a share of real speed
 const speed = () => +$('speed').value;
 const setSpeed = () => { if (result) video.playbackRate = rate(speed()); };
@@ -624,7 +642,7 @@ function showResults() {
   const ready = golfer && (result.view === 'front' || result.view === 'side') && addGolfer({ ...golfer, view: result.view, lines: pack(linesOf(swing.calm, swing.moments, result)),
     values: Object.fromEntries(VIEWS[result.view].metrics.filter((k) => !['angle', 'unsure'].includes(result[k]?.grade)).map((k) => [k, result[k]?.value])) });
   lean(); layers();
-  const { list, focus } = describe(result, fromCamera);
+  const { list, focus, single, group } = toldOf(kept && entry, result, fromCamera);
   const opened = new Set([...$('results').querySelectorAll('details[open]')].map((d) => d.dataset.id));
   $('trim').hidden = true;
   $('moments').hidden = $('results').hidden = false;
@@ -660,12 +678,13 @@ function showResults() {
   const top = el('div', { className: `card finding ${focus ? '' : 'fine'}` },
     el('p', { className: 'eyebrow', textContent: focus ? 'Work on this first' : source === 'example' ? 'What it found' : 'Your swing' }),
     el('h2', { textContent: focus ? focus.title : result.view !== 'front' && result.view !== 'side' ? 'Film from the front or side for a full check' : measured ? 'Nothing big stands out' : 'Not enough to go on' }),
-    el('p', { textContent: focus ? focus.fix : result.view !== 'front' && result.view !== 'side' ? 'From the front, the golfer’s chest faces the camera. From the side, the camera is behind the hands, looking toward the target.' : measured ? 'No single number needs fixing first. Check a few more swings to see if that holds up.' : 'Try another video with the whole swing in view.' }),
+    el('p', { textContent: focus ? focus.fix : result.view !== 'front' && result.view !== 'side' ? 'From the front, the golfer’s chest faces the camera. From the side, the camera is behind the hands, looking toward the target.' : group ? (single ? `${single.name} was off in this one, but not in most of ${group.name}, so there’s nothing to change yet.` : `Looking at ${group.name} together, no number needs fixing first.`) : measured ? 'No single number needs fixing first. Check a few more swings to see if that holds up.' : 'Try another video with the whole swing in view.' }),
+    focus && kept && el('p', { className: 'small', textContent: group ? group.why : $('club').value ? 'From this swing only. After 3 with the same club, it goes by your last few together.' : 'From this swing only. Choose a club, and after 3 swings it goes by your last few together.' }),
     focus && entry && goal()?.metric !== focus.id ? el('button', { textContent: 'Make this my goal', onclick: () => { setGoal(focus.id); showResults(); } }) : null);
   const aim = entry && list.find((m) => m.id === goal()?.metric && m.value !== '–');
   const aimed = aim && el('p', { className: 'notice', textContent: `Your goal, ${aim.name.toLowerCase()}: ${aim.value}. ${aim.verdict}.` });
 
-  const where = { top: swing.moments.top, setup: swing.moments.setup, head: result.head.at, sway: result.sway.at, arm: result.arm.at, path: result.path?.at, impact: swing.moments.impact };
+  const where = { top: swing.moments.top, setup: swing.moments.setup, head: result.head.at, sway: result.sway.at, arm: result.arm.at, path: result.path?.at, plane: result.plane?.at, balance: result.balance.at, impact: swing.moments.impact };
   const average = (m) => { // how this compares with the golfer's own recent swings
     const past = entry && m.value !== '–' && usual(entry, result, m.id);
     return past ? el('p', { textContent: `Your average over the last ${past.count} is ${METRICS[m.id].format(past.value)}.` }) : null;
@@ -674,10 +693,11 @@ function showResults() {
     el('summary', {},
       el('h3', { textContent: m.name }),
       el('span', { className: `verdict ${m.grade === 'club' ? 'club-needed' : m.grade}`, textContent: m.verdict }),
-      el('span', { className: 'value', textContent: (m.note && m.value !== '–' ? '~' : '') + m.value }),
+      el('span', { className: 'value', textContent: m.shown ?? m.value }),
       m.scale ? scaleBar(m.scale) : null),
     el('div', { className: 'more' },
       el('p', { textContent: m.text }),
+      m.edge ? el('p', { className: 'small', textContent: 'It’s right at the edge of the good range, so it could be on either side of it.' }) : null,
       m.note ? el('p', { className: 'small', textContent: m.note }) : null,
       average(m),
       against && m.value !== '–' && m.id in against.values ? el('p', { textContent: `${against.label}: ${METRICS[m.id].format(against.values[m.id])}.` }) : null,
@@ -685,11 +705,11 @@ function showResults() {
       m.value === '–' ? null : el('button', { textContent: 'Show in video', onclick: () => { jump(where[m.moment]); $('viewer').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } })))));
 
   const key = el('p', { className: 'small key' }, el('span', { className: 'good-key', textContent: 'Good range' }), el('span', { className: 'lead-key', textContent: 'Lead arm and leg' }), el('span', { className: 'trail-key', textContent: 'Trail arm and leg' }),
-    ...(result.path ? [el('span', { className: 'back-key', textContent: 'Hands going back' }), el('span', { className: 'down-key', textContent: 'Hands coming down' })] : []));
+    ...(result.path ? [el('span', { className: 'back-key', textContent: 'Hands going back' }), el('span', { className: 'down-key', textContent: 'Hands coming down' })] : []), ...(clubSeen() ? [el('span', { className: 'club-key', textContent: 'Club' })] : []));
 
   const { tempo, slowdown } = result;
   const about = fold('about', 'card extra', el('summary', { textContent: 'How accurate is this?' }),
-    el('p', { textContent: 'Body points are estimated from the picture, so treat the numbers as a guide and compare several swings. Tempo is most exact in slow motion. In a normal-speed video it can be off by about 0.3. The target ranges come from common coaching advice, not from a study of your swing. The club and ball aren’t tracked.' }),
+    el('p', { textContent: 'Body points are estimated from the picture, so treat the numbers as a guide and compare several swings. Tempo is most exact in slow motion. The ranges show how much a number can change when the same swing is read again. They don’t cover a camera in the wrong place, so film from the same spot each time. What counts as good comes from common coaching advice and the built-in golfers, not from a study of your swing. The ball isn’t tracked, and the club only in slow motion from the side.' }),
     tempo.grade === 'unsure' ? null : el('p', { textContent: `Backswing ${tempo.backswing.toFixed(2)}s, downswing ${tempo.downswing.toFixed(2)}s${slowdown > 1 ? `, assuming the video is slowed down ${slowdown} times` : ''}. Read as a ${result.leadIsLeft ? 'right' : 'left'}-handed swing.` }));
 
   const again = source === 'live' && el('button', { className: 'main', textContent: 'Record another', onclick: () => goLive() });
@@ -779,7 +799,7 @@ function correct(m) {
 
 // Works the numbers out again without tracking the video again.
 function refresh(moments) {
-  result = measure(swing.frames, moments, $('club').value, swing.slowdown);
+  result = measure(swing.frames, moments, $('club').value, swing.slowdown, swing.club);
   swing.moments = moments;
   showResults();
   paint(video.currentTime);

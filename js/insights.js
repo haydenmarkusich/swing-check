@@ -1,8 +1,11 @@
 // What a group of past swings says together. Every list is for one view and one club, oldest first:
 // a driver and a wedge swing are meant to differ, so mixing them would say nothing.
-import { METRICS, VIEWS } from './advice.js';
+import { METRICS, VIEWS, inside } from './advice.js';
+import { MARKS, middle as between, unpack } from './lines.js';
+import { POINT } from './swing.js';
 
 const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
+const middle = (list) => { const s = [...list].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const spread = (list) => { const m = mean(list); return Math.sqrt(list.reduce((s, v) => s + (v - m) ** 2, 0) / (list.length - 1)); };
 const valuesOf = (swings, key) => swings.filter((e) => key in e.values).map((e) => e.values[key]);
 
@@ -12,9 +15,35 @@ const RECENT = 10;
 // Whether a value is in the good range, judged on the number people see. null without a range.
 export function inRange(key, value, club) {
   const good = METRICS[key].good(club);
-  if (!good) return null;
-  const shown = key === 'tempo' || key === 'stance' ? Number(value.toFixed(1)) : Math.round(value);
-  return shown >= good[0] && shown <= good[1];
+  return good ? inside(key, value, good) : null;
+}
+
+// The newest swings like this one, up to and including it, which are judged together.
+export const TOGETHER = 3; // the fewest that say more than one swing does
+const MOST = 5, DAYS = 30;
+export const lately = (e, swings) => swings.filter((o) => o.view === e.view && o.club === e.club && o.at <= e.at && Date.parse(e.at) - Date.parse(o.at) < DAYS * 864e5).slice(-MOST);
+
+// Did this saved swing's head move toward the target? A driver's extra room is only for a head that stays back.
+function headForward(e) {
+  if (!e.lines) return false;
+  const at = unpack(e.lines).slice(0, MARKS[2] + 1).map((pose) => between(pose, POINT.leftEar).x - between(pose, POINT.leftAnkle).x);
+  return at.map((x) => x - at[0]).reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a), 0) > 0;
+}
+
+// The one thing to work on from a few groups of swings. Each group has one view and one club, and is judged by its middle
+// numbers, so one odd swing or rough reading doesn't decide. With fewer than three, only the newest counts, and tempo and
+// hand path only when they're clearly off, because a saved number doesn't say whether it was a rough reading.
+export function biggestIssue(groups) {
+  const rank = { work: 2, close: 1 };
+  return groups.map((list) => (list.length < TOGETHER ? list.slice(-1) : list)).flatMap((list) => VIEWS[list[0].view].metrics.map((key) => {
+    const had = list.filter((e) => key in e.values), { view } = list[0];
+    if (had.length < Math.min(TOGETHER, list.length)) return null; // too few have this number
+    const ahead = had.map((e) => key === 'head' && headForward(e)), forward = ahead.filter(Boolean).length > had.length / 2;
+    const club = forward ? '' : list[0].club, value = middle(had.map((e) => e.values[key]));
+    const m = { key, view, value, ...judged(key, value, club), forward, count: had.length, out: had.filter((e, i) => inRange(key, e.values[key], ahead[i] ? '' : e.club) === false).length };
+    if (key === 'balance') m.off /= 1.5; // a step at the end matters less than what led to it
+    return m.grade === 'close' && had.length < TOGETHER && (key === 'tempo' || key === 'path') ? null : m;
+  })).filter((m) => m && rank[m.grade]).sort((a, b) => rank[b.grade] - rank[a.grade] || b.off - a.off)[0] ?? null;
 }
 
 // The grade of a saved number, and how far off it is: 1 is the far edge of "close". No grade without a range.

@@ -31,7 +31,12 @@ export const RANGES = {
   // Wide on purpose: in the 14 pro swings built in, it runs from 32% inside to 19% outside. Two amateur swings that clearly
   // came over the top read 36% and 38%.
   path: { good: [-33, 20], close: [-45, 30] },
-  // Front view again.
+  // Where the club points on the way down, in degrees from a line to the ball. Above 0 is flatter.
+  plane: { good: [-15, 15], close: [-22, 22] },
+  // Front view again. How far the hips have moved toward the target at impact, in % of shoulder width. From 15% to 48% in the built-in pros.
+  weight: { good: [14, 50], close: [5, 62] },
+  // Either view: how far the back foot or the hips move in the second after the finish, in % of body (hip to shoulder) length.
+  balance: { good: 15, close: 25 },
   arm: { good: 145, close: 125 },                   // degrees at the elbow; a straight arm reads 150 to 180 on video
 };
 
@@ -48,9 +53,11 @@ export const CLUBS = {
 
 const POSSIBLE_TEMPO = [1.2, 8];   // outside this the swing was misread, or the video changes speed partway
 const TYPICAL_DOWNSWING = 0.26; // seconds, used only to guess how much a clip is slowed down
+const TYPICAL_BACKSWING = 0.8;
 const FACE_ON_MIN = 0.45;       // shoulder width / torso length seen by the camera at setup
 const SIDE_ON_MAX = 0.3;        // narrower than this means the camera is side-on
 const NEAR_SIDE = { hands: 0.35, feet: 0.5 }; // up to FACE_ON_MIN it's still a side view if the hands hang at least this far in front of the hips, and the feet look no farther apart than this (in torso lengths)
+const AFTER = [0.1, 1.1], HELD = 0.6; // seconds after the finish that balance is read from, and the least that has to be filmed
 const CREEP = 0.06;             // torso lengths the hands may move over one downswing's time while they're resting over the ball
 const ROUGH_PATH = 12;          // with fewer pictures of the downswing than this, the hand path can be off by about 10
 const CUT = 0.4;                // torso lengths the whole body can move in one frame before it must be a video cut
@@ -409,6 +416,41 @@ function measureSide(frames, { setup, top, impact }, restOf, torso) {
   return { facing, bend, knees, posture, hips, path: handsBackAndDown(frames, { setup, top, impact }, facing, torso) };
 }
 
+// Does the golfer hold the finish? Everything is measured from the front foot, so a camera that follows the golfer doesn't count.
+// Only a move that lasts counts: around the finish the tracker sometimes mixes up the legs for a moment.
+function afterFinish(frames, finish, lead, slowdown, torso) {
+  const from = frames[finish].t, secs = (f) => (f.t - from) / slowdown;
+  const part = frames.filter((f) => secs(f) >= AFTER[0] && secs(f) <= AFTER[1]);
+  const seen = part.length ? secs(part.at(-1)) : 0;
+  if (seen < HELD || part.length < 9) return { value: 0, grade: 'unsure', at: finish };
+  const front = POINT.leftAnkle + lead, back = POINT.leftAnkle + 1 - lead;
+  const away = (get) => (list) => ['x', 'y'].map((c) => median(list.map((f) => get(f.p)[c] - f.p[front][c])) / torso * 100);
+  const parts = Array.from({ length: 4 }, (_, k) => part.slice(Math.floor(part.length * k / 4), Math.floor(part.length * (k + 1) / 4)));
+  const moves = [away((p) => p[back]), away(hipsOf)].map((spot) => {
+    const all = parts.map(spot);
+    return all.map(([x, y]) => Math.hypot(x - all[0][0], y - all[0][1]));
+  });
+  const [foot, hips] = moves.map((m) => Math.max(...m)), value = Math.max(foot, hips);
+  const when = moves[foot >= hips ? 0 : 1].findIndex((v) => v > RANGES.balance.good), when_ = when < 0 ? null : secs(parts[when][0]);
+  return { value, grade: grade(Math.round(value), RANGES.balance.good, RANGES.balance.close), foot: foot >= hips, when: when_, at: frames.indexOf(part.at(-1)) };
+}
+
+// Where the club points while the hands come down, compared with a line from the hands to the ball. The ball is where the
+// shaft meets the ground at setup.
+function clubPlane(shaft, frames, { setup, top, impact }, facing, torso) {
+  const none = { value: 0, grade: 'unsure', at: top, shaft }, { t: t0 } = frames[setup], t1 = frames[top].t, t2 = frames[impact].t;
+  const rest = shaft.filter((s) => s.sure && s.t <= t0 + (t1 - t0) * 0.06);
+  if (!rest.length) return none;
+  const feet = median(frames.slice(Math.max(0, setup - 4), setup + 1).map((f) => anklesOf(f.p).y)) + torso * 0.12;
+  const balls = rest.map(({ p: [a, b] }) => a.x + (b.x - a.x) * (feet - a.y) / (b.y - a.y)), ball = { x: median(balls), y: feet };
+  const low = median(rest.map((s) => s.p[0].y)), high = Math.min(...shaft.filter((s) => s.t <= t2).map((s) => s.p[0].y));
+  const way = (a, b) => degrees(Math.atan2(a.y - b.y, (a.x - b.x) * -facing)); // how steeply b is up from a, behind the golfer
+  const offs = shaft.filter((s) => s.sure && s.t > t1 && s.t < t2).map((s) => ({ t: s.t, up: (low - s.p[0].y) / (low - high), off: way(ball, s.p[0]) - way(s.p[0], s.p[1]) })).filter((s) => s.up < 0.8 && s.up > 0.35);
+  if (offs.length < 3) return { ...none, ball };
+  const value = median(offs.map((s) => s.off)), spread = median(offs.map((s) => Math.abs(s.off - value)));
+  return { value, spread, grade: spread > 9 ? 'unsure' : gradeRange(Math.round(value), RANGES.plane), at: indexAt(frames, offs[offs.length >> 1].t), shaft, ball };
+}
+
 // For live recording: has a full swing just finished? Returns when it started and ended, or null.
 export function finishedSwing(frames) {
   let filled, m;
@@ -419,7 +461,7 @@ export function finishedSwing(frames) {
   const t = (k) => filled[m[k]].t;
   const back = t('top') - t('setup'), down = t('impact') - t('top');
   if (!m.whole || down < 0.1 || down > 0.7 || back < 0.25) return null;
-  if (filled.at(-1).t - t('finish') < 0.5) return null; // still swinging
+  if (filled.at(-1).t - t('finish') < 0.8) return null; // still swinging, or just starting to hold the finish
   return { from: t('setup'), to: t('finish') };
 }
 
@@ -472,9 +514,10 @@ export function indexAt(frames, t) {
   return lo > 0 && t - frames[lo - 1].t < frames[lo].t - t ? lo - 1 : lo;
 }
 
-function guessSlowdown(downswing) {
-  return [1, 2, 4, 8, 16].reduce((best, f) =>
-    Math.abs(Math.log(downswing / f / TYPICAL_DOWNSWING)) < Math.abs(Math.log(downswing / best / TYPICAL_DOWNSWING)) ? f : best);
+// Both halves of the swing count: a slow practice swing has a long downswing or a long backswing, seldom both.
+function guessSlowdown(backswing, downswing) {
+  const off = (f) => Math.abs(Math.log(downswing / f / TYPICAL_DOWNSWING)) + Math.abs(Math.log(backswing / f / TYPICAL_BACKSWING));
+  return [1, 2, 4, 8, 16].reduce((best, f) => (off(f) < off(best) ? f : best));
 }
 
 const grade = (value, good, close) => (value <= good ? 'good' : value <= close ? 'close' : 'work');
@@ -486,7 +529,8 @@ const gradeRange = (value, { good, close }) => {
 
 // moments: frame indexes for setup, top, impact and finish, and the exact times between frames. club: a key of CLUBS, or nothing.
 // slowdown: how many times the video is slowed down, if known.
-export function measure(frames, moments, club, knownSlowdown) {
+// shaft: where the club is, from club.js, if it could be followed.
+export function measure(frames, moments, club, knownSlowdown, shaft) {
   const forClub = CLUBS[club] ?? null;
   const { setup, top, impact, finish } = moments;
   if (!(setup < top && top < impact && impact < finish)) throw new SwingError('order');
@@ -522,7 +566,7 @@ export function measure(frames, moments, club, knownSlowdown) {
   const backswing = at('top') - at('setup');
   const downswing = at('impact') - at('top');
   const step = (frames[frames.length - 1].t - frames[0].t) / (frames.length - 1);
-  const slowdown = knownSlowdown ?? guessSlowdown(downswing);
+  const slowdown = knownSlowdown ?? guessSlowdown(backswing, downswing);
 
   const tempo = {
     value: backswing / downswing,
@@ -588,16 +632,23 @@ export function measure(frames, moments, club, knownSlowdown) {
     const deg = Math.abs(a * 180 / Math.PI) % 360;
     return deg > 180 ? 360 - deg : deg;
   });
+  // Hips toward the target at impact, and whether the head went along. Good players' heads stay well behind their hips.
+  const weight = { value: hipDrift[impact], head: headDrift[impact], at: impact };
+  weight.grade = gradeRange(Math.round(weight.value), RANGES.weight);
+
   const arm = { value: median(angles), at: level, reached: level < top, seen: median(around.map(({ p }) => Math.min(p[sh].v, p[el].v, p[wr].v))) };
   arm.grade = arm.value >= RANGES.arm.good ? 'good' : arm.value >= RANGES.arm.close ? 'close' : 'work';
   if (arm.seen < 0.4 || !arm.reached) arm.grade = 'unsure';
 
-  if (!faceOn) for (const m of [stance, head, sway, arm]) m.grade = 'angle';
+  if (!faceOn) for (const m of [stance, head, sway, arm, weight]) m.grade = 'angle';
 
   const side = view === 'side' ? measureSide(frames, moments, restOf, torso) : {};
+  const lead = (view === 'side' ? side.facing > 0 : leadIsLeft) ? 0 : 1;
+  const balance = afterFinish(frames, finish, lead, slowdown, torso);
+  if (shaft && view === 'side') side.plane = clubPlane(shaft, frames, moments, side.facing, torso);
   if (side.path) side.path.rough = span < ROUGH_PATH ? 'few' : shoulders / torso >= SIDE_ON_MAX ? 'angle' : null;
 
-  return { club: forClub ? club : null, view, tempo, stance, head, sway, arm, ...side, faceOn, slowdown, target,
+  return { club: forClub ? club : null, view, tempo, stance, head, sway, arm, weight, balance, ...side, faceOn, slowdown, target,
     // From the side, assume the camera is behind the golfer looking at the target, as is usual.
     leadIsLeft: view === 'side' ? side.facing > 0 : leadIsLeft, shoulders, viewRatio: shoulders / torso, leaning };
 }

@@ -168,7 +168,7 @@ export async function trackSwing(video, range, report, signal, { play = true, ed
     const m = findMoments(filled, { edited });
     const length = filled[m.finish].t - filled[m.setup].t;
     from = Math.max(from, filled[m.setup].t - Math.max(0.5, length * 0.15));
-    to = Math.min(to, filled[m.finish].t + Math.max(0.4, length * 0.1));
+    to = Math.min(to, filled[m.finish].t + Math.max(0.4, length * 0.8));
   }
   // Read about 30 pictures a second first. The downswing is over in a quarter of a second, so then
   // read every picture from the middle of the backswing to just after impact, unless slow motion
