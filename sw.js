@@ -19,7 +19,7 @@ const FILES = {
   "js/draw.js": "206b57aa7b47",
   "js/figure.js": "0f1efd68c703",
   "js/goal.js": "86f7af7a793e",
-  "js/golfer-data.js": "3682632a2946",
+  "js/golfer-data.js": "1f3eb9b3257b",
   "js/golfers.js": "a775dea0a360",
   "js/history.js": "b2b37b8b9e4f",
   "js/home.js": "6d273a58ee7b",
