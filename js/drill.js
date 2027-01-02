@@ -1,6 +1,6 @@
 // Does a drill help? One number before it and after it, and whether it changed by more than it does by itself.
 // Only which swings came before is kept, in this browser. insights.js does the comparing.
-import { METRICS, VIEWS, HEAD_FORWARD, clubName, drillFor } from './advice.js';
+import { METRICS, VIEWS, HEAD_FORWARD, clubName, drillFor, isPractice, withClub } from './advice.js';
 import { drillResult } from './insights.js';
 import { el } from './dom.js';
 
@@ -31,9 +31,9 @@ export function drillCard(swings, redraw, next) {
   if (!r) return null;
   const { metric, view } = check, { name, format } = METRICS[metric], { before, now } = r;
   const [title, fix] = r.forward ? HEAD_FORWARD : drillFor(metric, before.value, r.range);
-  const how = `from the ${view}${r.club ? ` with your ${clubName(r.club).toLowerCase()}` : ', with no club chosen'}`;
+  const how = `from the ${view}${withClub(r.club) || ', with no club chosen'}`;
   const side = (label, v) => el('div', {}, el('small', { textContent: label }), el('span', { className: 'value', textContent: format(v.value) }), el('small', { textContent: swingsOf(v.count) }));
-  const missed = { view: `The last swing wasn’t filmed from the ${view}, so it doesn’t count here.`, club: `The last swing has a different club, so it doesn’t count here. It has to be ${r.club ? `the ${clubName(r.club).toLowerCase()}` : 'left without a club'}, like before.`, unread: `${name} couldn’t be measured in the last swing, so it doesn’t count here.` }[r.missed];
+  const missed = { view: `The last swing wasn’t filmed from the ${view}, so it doesn’t count here.`, club: `The last swing has a different club, so it doesn’t count here. It has to be ${isPractice(r.club) ? 'a practice swing without one' : r.club ? `the ${clubName(r.club).toLowerCase()}` : 'left without a club'}, like before.`, unread: `${name} couldn’t be measured in the last swing, so it doesn’t count here.` }[r.missed];
   return el('section', { className: 'card drill' },
     el('p', { className: 'eyebrow', textContent: now ? `Drill check, ${name.toLowerCase()}` : 'Drill check' }),
     el('h2', { textContent: now ? TITLES[r.word] : title }),

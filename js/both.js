@@ -1,5 +1,5 @@
 // A front and a side swing with the same club, put together: what to work on first out of everything that was measured.
-import { METRICS, VIEWS, VERDICT, HEAD_FORWARD, clubName, drillFor, swingLabel } from './advice.js';
+import { METRICS, VIEWS, VERDICT, HEAD_FORWARD, clubName, drillFor, isPractice, swingLabel, withClub } from './advice.js';
 import { TOGETHER, biggestIssue, judged, lately } from './insights.js';
 import { thumb } from './figure.js';
 import { unpack } from './lines.js';
@@ -26,7 +26,7 @@ export function firstThing(groups) {
 export function advise(e, swings) {
   const list = e?.club ? lately(e, swings) : [];
   if (list.length < TOGETHER) return null;
-  const focus = firstThing([list]), name = `your last ${list.length} ${clubName(e.club).toLowerCase()} swings`;
+  const focus = firstThing([list]), name = `your last ${list.length} ${isPractice(e.club) ? 'practice' : clubName(e.club).toLowerCase()} swings`;
   return { count: list.length, focus, name, why: focus && `From ${name}: ${METRICS[focus.key].name.toLowerCase()} was outside the good range in ${focus.out} of ${focus.count}, and ${METRICS[focus.key].format(focus.value)} is the middle one.` };
 }
 
@@ -36,7 +36,7 @@ export function bothCard(e, swings) {
   const head = el('p', { className: 'eyebrow', textContent: 'Front and side together' });
   if (!fits.length) {
     return el('section', { className: 'card both' }, head,
-      el('p', { textContent: `Film a swing from the ${e.view === 'front' ? 'side' : 'front'} ${e.club ? `with your ${clubName(e.club).toLowerCase()} ` : ''}too, and you’ll see both here with one thing to work on.` }));
+      el('p', { textContent: `Film a swing from the ${e.view === 'front' ? 'side' : 'front'}${withClub(e.club)} too, and you’ll see both here with one thing to work on.` }));
   }
   const box = el('section', { className: 'card both' });
   const draw = () => {

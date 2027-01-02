@@ -49,7 +49,7 @@ export function drawGolfers(box, pick, load, told = '') {
   const again = (note) => drawGolfers(box, pick, load, note), list = added().reverse();
   const name = el('input', { type: 'text', id: 'golferName', maxLength: LONGEST, placeholder: 'Name', autocomplete: 'off' });
   name.setAttribute('aria-label', 'Golfer’s name');
-  const club = el('select', { id: 'golferClub' }, new Option('Which club?', ''), ...Object.entries(CLUBS).map(([k, c]) => new Option(c.name, k)));
+  const club = el('select', { id: 'golferClub' }, new Option('Which club?', ''), ...Object.entries(CLUBS).filter(([, c]) => !c.practice).map(([k, c]) => new Option(c.name, k)));
   club.setAttribute('aria-label', 'Club in the video');
   const said = el('p', { className: 'notice', hidden: true });
   said.setAttribute('role', 'alert');

@@ -1,11 +1,13 @@
 // The words shown for each measurement.
 import { RANGES, CLUBS } from './swing.js';
 
+export const isPractice = (club) => Boolean(CLUBS[club]?.practice); // a swing without a club
+
 // Every measurement: its name, how it's written, its good range, and how much it can wander
 // from swing to swing without meaning anything (used when comparing swings over time). close is the range just outside good.
 export const METRICS = {
-  tempo: { name: 'Tempo', format: (v) => `${v.toFixed(1)} to 1`, good: () => RANGES.tempo.good, close: () => RANGES.tempo.close, noise: 0.4 },
-  stance: { name: 'Stance width', format: (v) => `${v.toFixed(1)}×`, good: (club) => CLUBS[club]?.stance.good ?? null, close: (club) => CLUBS[club]?.stance.close ?? null, noise: 0.1 },
+  tempo: { name: 'Tempo', format: (v) => `${v.toFixed(1)} to 1`, good: (club) => (isPractice(club) ? null : RANGES.tempo.good), close: (club) => (isPractice(club) ? null : RANGES.tempo.close), noise: 0.4 },
+  stance: { name: 'Stance width', format: (v) => `${v.toFixed(1)}×`, good: (club) => CLUBS[club]?.stance?.good ?? null, close: (club) => CLUBS[club]?.stance?.close ?? null, noise: 0.1 },
   head: { name: 'Head movement', format: (v) => `${Math.round(v)}%`, good: (club) => [0, RANGES.head.good + (CLUBS[club]?.headBack ?? 0)], close: (club) => [0, RANGES.head.close + (CLUBS[club]?.headBack ?? 0)], noise: 4 },
   sway: { name: 'Sway', format: (v) => `${Math.round(v)}%`, good: () => [0, RANGES.sway.good], close: () => [0, RANGES.sway.close], noise: 4 },
   arm: { name: 'Lead arm', format: (v) => `${Math.round(v)}°`, good: () => [RANGES.arm.good, 180], close: () => [RANGES.arm.close, 180], noise: 6 },
@@ -52,7 +54,9 @@ export function span(key, [low, high]) {
   if (lo >= 0) return `${lo}–${b}`;
   return hi <= 0 ? `${-hi}–${a}` : key === 'path' ? `${-lo}% in to ${hi}% out` : `${a} to ${b}`;
 }
-export const clubName = (club) => CLUBS[club]?.name ?? 'No club';
+export const clubName = (club) => CLUBS[club]?.short ?? CLUBS[club]?.name ?? 'No club';
+// As part of a sentence, such as “ with your iron”. Nothing when no club was chosen.
+export const withClub = (club) => (isPractice(club) ? ' without a club' : club ? ` with your ${clubName(club).toLowerCase()}` : '');
 export const dayTime = (at) => new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 export const swingLabel = (e) => `${dayTime(e.at)}${e.club ? `, ${clubName(e.club).toLowerCase()}` : ''}`;
 export const VIEWS = {
@@ -106,7 +110,7 @@ export function drillFor(key, value, good) {
   return (good && value > good[1] ? high : low) ?? low ?? high;
 }
 
-export const VERDICT = { good: 'Good', close: 'Close', work: 'Needs work', unsure: 'Not sure', angle: 'Not measured', club: 'Pick a club' };
+export const VERDICT = { good: 'Good', close: 'Close', work: 'Needs work', unsure: 'Not sure', angle: 'Not measured', club: 'Pick a club', practice: 'Not graded' };
 const THIS = { driver: 'a driver', wood: 'a fairway wood or hybrid', iron: 'an iron', wedge: 'a wedge' };
 const pct = (n) => `${Math.round(n)}%`;
 const ANGLE = 'This can only be measured from the front.';
@@ -120,9 +124,9 @@ export function describe(r, recorded = false) {
   const upTo = (good, close) => ({ good: [0, good], close: [0, close] });
 
   const t = {
-    scale: bar(1, 6.5, tempo.value, RANGES.tempo),
+    scale: tempo.grade === 'practice' ? null : bar(1, 6.5, tempo.value, RANGES.tempo),
     id: 'tempo', moment: 'top', name: 'Tempo', grade: tempo.grade, value: `${tempo.value.toFixed(1)} to 1`,
-    text: `Your backswing took ${tempo.value.toFixed(1)} times as long as your downswing. Good players are usually around 3 or 4 with any club, and ${RANGES.tempo.good[0]} to ${RANGES.tempo.good[1]} is fine.`,
+    text: `Your backswing took ${tempo.value.toFixed(1)} times as long as your downswing. ${tempo.grade === 'practice' ? 'It isn’t graded, because without a club’s weight the downswing is much faster, which makes the number high.' : `Good players are usually around 3 or 4 with any club, and ${RANGES.tempo.good[0]} to ${RANGES.tempo.good[1]} is fine.`}`,
     drill: DRILLS.tempo[tempo.quick ? 'low' : 'high'],
     off: 1 + (tempo.quick ? RANGES.tempo.good[0] - tempo.value : tempo.value - RANGES.tempo.good[1]) / 0.5,
   };
@@ -136,15 +140,15 @@ export function describe(r, recorded = false) {
   else if (r.view !== 'front' && r.view !== 'side') t.note = 'Tempo is less exact from this angle.';
   list.push(t);
 
-  const range = CLUBS[r.club]?.stance.good;
+  const range = CLUBS[r.club]?.stance?.good;
   const wide = range && stance.value > range[1];
   const st = {
-    scale: r.club && bar(0.5, 2.1, stance.value, CLUBS[r.club].stance),
+    scale: range ? bar(0.5, 2.1, stance.value, CLUBS[r.club].stance) : null,
     id: 'stance', moment: 'setup', name: 'Stance width', grade: stance.grade, value: `${stance.value.toFixed(1)}×`,
     text: stance.grade === 'angle' ? ANGLE : stance.grade === 'unsure' ? 'Your feet weren’t clear enough to measure.'
       : `Your feet are ${stance.value.toFixed(1)} times as far apart as your shoulders. ${range
         ? `For ${THIS[r.club]}, about ${range[0].toFixed(1)} to ${range[1].toFixed(1)} is fine.`
-        : 'The right width depends on the club, so choose it above.'}`,
+        : stance.grade === 'practice' ? 'The right width depends on the club, so it isn’t graded without one.' : 'The right width depends on the club, so choose it above.'}`,
     drill: DRILLS.stance[wide ? 'high' : 'low'],
     off: range ? 1 + (wide ? stance.value - range[1] : range[0] - stance.value) / 0.15 : 0,
   };

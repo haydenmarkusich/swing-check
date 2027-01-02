@@ -1,6 +1,6 @@
 // The progress screen, in three parts: trends (a small chart per measurement), comparing two swings, and every swing.
 import { CLUBS } from './swing.js';
-import { METRICS, VIEWS, SHOTS, clubName, dayTime } from './advice.js';
+import { METRICS, VIEWS, SHOTS, clubName, dayTime, isPractice } from './advice.js';
 import * as history from './history.js';
 import { compareTwo, pickSwing } from './compare.js';
 import { consistency, goodShots, inRange, ENOUGH } from './insights.js';
@@ -65,7 +65,7 @@ function card(key, swings, club) {
   const { name, format, good: goodFor } = METRICS[key], good = goodFor(club === 'all' ? '' : club);
   const move = history.trend(key, with_.map((e) => e.values[key]), good);
   const [plot, tip] = chart(key, shown, good);
-  const goodText = good ? (good[0] === 0 ? `Good: up to ${format(good[1])}` : key === 'arm' ? `Good: ${format(good[0])} or more` : `Good: ${format(good[0])} – ${format(good[1])}`.replace(' to 1 –', ' –')) : 'Pick one club to see its good range';
+  const goodText = good ? (good[0] === 0 ? `Good: up to ${format(good[1])}` : key === 'arm' ? `Good: ${format(good[0])} or more` : `Good: ${format(good[0])} – ${format(good[1])}`.replace(' to 1 –', ' –')) : isPractice(club) ? 'Not graded without a club' : 'Pick one club to see its good range';
   return el('section', { className: 'card chart' },
     el('div', { className: 'chart-top' }, el('h3', { textContent: name }), el('span', { className: 'value', textContent: format(shown.at(-1).values[key]) })),
     el('p', { className: 'small', textContent: goodText }),
@@ -118,7 +118,9 @@ export function drawProgress(box, { start, golfers }) {
   const inView = swings.filter((e) => e.view === view);
   const clubs = [...Object.keys(CLUBS), ''].filter((c) => inView.some((e) => e.club === c));
   const club = clubs.length === 1 ? clubs[0] : clubs.includes(picked) ? picked : 'all';
-  const chosen = club === 'all' ? inView : inView.filter((e) => e.club === club);
+  const real = inView.filter((e) => !isPractice(e.club));
+  // Practice swings without a club are listed with the rest, but aren't charted or averaged with them.
+  const chosen = club !== 'all' ? inView.filter((e) => e.club === club) : part === 'trends' ? real : inView;
 
   const pickClub = el('select', { onchange: (e) => { picked = e.target.value; again(); } },
     ...(clubs.length > 1 ? [new Option('All clubs', 'all')] : []), ...clubs.map((c) => new Option(clubName(c), c)));
@@ -133,7 +135,7 @@ export function drawProgress(box, { start, golfers }) {
     el('div', { className: 'filters' }, views.length > 1 ? pickView : null, clubs.length > 1 ? pickClub : null),
     part === 'compare' ? el('button', { className: 'wide', textContent: 'Add a golfer to compare with', onclick: golfers }) : '',
     part === 'compare' ? compareTwo(chosen, view) ?? el('p', { className: 'lead', textContent: 'There are no saved lines for these swings, so there’s nothing to compare yet.' })
-      : part === 'swings' ? swingList(chosen, go, again, loadButton) : trends(chosen, inView, club), load);
+      : part === 'swings' ? swingList(chosen, go, again, loadButton) : trends(chosen, club === 'all' ? real : inView, club), load);
   if (opened) document.getElementById('opened')?.scrollIntoView({ block: 'center' });
 }
 
@@ -158,6 +160,7 @@ function swingList(chosen, go, again, loadButton) {
             const ok = inRange(k, e.values[k], e.club);
             return [el('dt', { textContent: METRICS[k].name }), el('dd', {}, METRICS[k].format(e.values[k]), ok == null ? null : el('span', { className: ok ? 'good' : 'work', textContent: ok ? 'In range' : 'Out of range' }))];
           }), ...('olderTempo' in e ? [el('dt', { textContent: 'Tempo, timed the old way' }), el('dd', { textContent: METRICS.tempo.format(e.olderTempo) })] : [])),
+          el('label', { className: 'club' }, el('span', { textContent: 'Club' }), clubOf(e, again)),
           bothCard(e, history.all()),
           el('div', { className: 'row' },
             e.lines ? el('button', { textContent: 'Compare', onclick: () => { pickSwing(e.id); go('compare'); } }) : null,
@@ -174,18 +177,26 @@ function swingList(chosen, go, again, loadButton) {
       el('button', { className: 'wide', textContent: 'Delete all swings', onclick: () => { if (confirm('Delete every swing in your progress? This can’t be undone.')) { history.removeAll(); again(); } } })));
 }
 
+// Corrects the club a saved swing was made with.
+function clubOf(e, again) {
+  const box = el('select', { onchange: () => { history.setClub(e.id, box.value); opened = e.id; again(); } }, new Option('Not chosen', ''), ...Object.entries(CLUBS).map(([k, c]) => new Option(c.name, k)));
+  box.value = e.club;
+  return box;
+}
+
 // How repeatable the swing is, for one club.
 function consistencyCard(swings, view, club) {
   const c = consistency(swings, view);
   return el('section', { className: 'card chart' },
     el('div', { className: 'chart-top' }, el('h3', { textContent: 'Consistency' }), ring(c?.score ?? null)),
-    el('p', { className: 'small', textContent: c ? `Last ${c.count} swings, ${clubName(club).toLowerCase()}` : `Needs ${ENOUGH} swings with one club. You have ${swings.length} with ${club ? clubName(club).toLowerCase() : 'no club chosen'}.` }),
+    el('p', { className: 'small', textContent: c ? `Last ${c.count} swings, ${clubName(club).toLowerCase()}` : `Needs ${ENOUGH} swings with one club. You have ${swings.length} ${isPractice(club) ? 'without a club' : `with ${club ? clubName(club).toLowerCase() : 'no club chosen'}`}.` }),
     c && el('p', { className: 'move' }, el('b', { textContent: `${c.word}. ` }),
       `${c.before == null ? '' : Math.abs(c.score - c.before) < 10 ? `About the same as the 10 before (${c.before}). ` : `${c.score > c.before ? 'Up' : 'Down'} from ${c.before} for the 10 before. `}${c.loosest ? `${METRICS[c.loosest].name} changes the most. ` : ''}100 means your swings measured almost the same.`));
 }
 
 // What the golfer does differently on their good shots, for one club.
 function shotsCard(swings, view, club) {
+  if (isPractice(club)) return null; // there was no ball
   const { good, other, enough, found } = goodShots(swings, view), name = club ? ` with ${clubName(club).toLowerCase()}` : '';
   return el('section', { className: 'card chart' }, el('h3', { textContent: 'Your good shots' }),
     ...(!enough ? [el('p', { className: 'small', textContent: `Mark how each shot went, and this shows what’s different about your good ones. It needs ${ENOUGH} good and ${ENOUGH} others${name}. So far: ${good} good, ${other} others.` })]

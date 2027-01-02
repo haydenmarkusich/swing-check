@@ -167,16 +167,22 @@ export async function trackSwing(video, range, report, signal, { play = true, ed
     const filled = fillGaps(scan);
     const m = findMoments(filled, { edited });
     const length = filled[m.finish].t - filled[m.setup].t;
-    from = Math.max(from, filled[m.setup].t - Math.max(0.5, length * 0.15));
+    // A slow start is easy to miss in so few pictures, so this leaves room for one.
+    from = Math.max(from, filled[m.setup].t - Math.max(0.5, length * 0.15, (filled[m.top].t - filled[m.setup].t) * 0.5));
     to = Math.min(to, filled[m.finish].t + Math.max(0.4, length * 0.8));
   }
   // Read about 30 pictures a second first. The downswing is over in a quarter of a second, so then
   // read every picture from the middle of the backswing to just after impact, unless slow motion
   // already spreads that over plenty of them. Those are all read again, so they come from one smooth pass.
-  const step = Math.max(1 / fps, (to - from) / MAX_FRAMES), stride = step < 1 / 45 ? 2 : 1;
-  const read = new Array(Math.max(1, Math.floor((to - from) / step))).fill(null);
-  await pass(video, tracker, { from, step, fps, frames: read, stride, play }, (k) => k * (stride > 1 ? 0.7 : 1), (s, c, f) => report('track', s, c, f), signal);
-  let frames = fillGaps(between(read, from, step)), moments = findMoments(frames, { edited });
+  let step, stride, read, frames, moments;
+  for (let again = false; ; again = true) {
+    step = Math.max(1 / fps, (to - from) / MAX_FRAMES); stride = step < 1 / 45 ? 2 : 1;
+    read = new Array(Math.max(1, Math.floor((to - from) / step))).fill(null);
+    await pass(video, tracker, { from, step, fps, frames: read, stride, play }, (k) => k * (stride > 1 ? 0.7 : 1), (s, c, f) => report('track', s, c, f), signal);
+    frames = fillGaps(between(read, from, step)); moments = findMoments(frames, { edited });
+    if (moments.setupFound || again || from <= range.from) break;
+    from = Math.max(range.from, 2 * from - frames[moments.top].t - 0.5); // the part that was picked starts after the swing does, so look further back once
+  }
   const down = moments.impact - moments.top;
   if (down < DETAIL) {
     // While a clip plays, browsers now and then hand over the next picture under this one's time. In a short

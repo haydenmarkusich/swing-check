@@ -64,6 +64,7 @@ export function keep(id, result, lines) {
 }
 // How the ball flew: a key of SHOTS, or nothing to clear it.
 export const setShot = (id, shot) => write(all().map((e) => (e.id === id ? { ...e, shot } : e)));
+export const setClub = (id, club) => write(all().map((e) => (e.id === id ? { ...e, club } : e)));
 export const shotOf = (id) => all().find((e) => e.id === id)?.shot;
 export const remove = (id) => write(all().filter((e) => e.id !== id));
 export const removeAll = () => write([]);

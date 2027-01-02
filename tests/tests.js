@@ -6,7 +6,7 @@ import { consistency, goodShots, goalProgress, inRange, judged, drillResult } fr
 import { drill, startDrill, dropDrill, drillCard } from '../js/drill.js';
 import { detailsOf, written, issueLink } from '../js/report.js';
 import { steady, follow, unswap } from '../js/steady.js';
-import { trend, backup, restore, all, keep, setShot } from '../js/history.js';
+import { trend, backup, restore, all, keep, setShot, setClub } from '../js/history.js';
 import { added, addGolfer, removeGolfer, rivals } from '../js/golfers.js';
 import { GOLFERS } from '../js/golfer-data.js';
 import { leaning } from '../js/level.js';
@@ -465,6 +465,27 @@ test('a swing keeps how far off each reading can be', () => {
   try {
     localStorage.removeItem('swings'); keep('x', readSide({}), undefined);
     const [e] = all(); same(Object.keys(e.off).join(), Object.keys(e.values).join(), 'one for each number'); same(Object.values(e.off).every((v) => v >= 0), true, 'sizes');
+  } finally { if (was === null) localStorage.removeItem('swings'); else localStorage.setItem('swings', was); }
+});
+test('a practice swing without a club: tempo and stance are shown but not graded, and the rest is', () => {
+  for (const o of [{ back: 1.3, down: 0.16 }, { feet: 3 }]) {
+    const f = swing({ fps: 240, ...o }), r = measure(f, findMoments(f), 'practice'), told = describe(r), by = (id) => told.list.find((m) => m.id === id);
+    for (const id of ['tempo', 'stance']) { same(by(id).verdict, 'Not graded', id); same(by(id).scale, null, `${id} bar`); same(by(id).value === '–', false, `${id} shown`); same(/undefined|NaN/.test(by(id).text + by(id).shown), false, 'words'); }
+    same(['tempo', 'stance'].includes(told.focus?.id), false, 'not the thing to work on'); same(by('head').verdict, 'Good', 'head'); same(r.tempo.partly, false, 'not called a half-slowed video');
+  }
+  const f = sideSwing({ fps: 240 }), m = findMoments(f); same('plane' in measure(f, m, 'practice', undefined, [{ t: 0, sure: true, p: [{ x: 0, y: 0 }, { x: 1, y: 1 }] }]), false, 'no club line');
+});
+test('practice swings stay out of goals and of advice for real clubs', () => {
+  const e = (n, club, head) => ({ id: `q${n}`, view: 'front', club, at: new Date(2026, 5, 1, n).toISOString(), values: { tempo: club === 'practice' ? 7 : 3, head } });
+  const list = [e(1, 'iron', 10), e(2, 'practice', 50), e(3, 'practice', 50), e(4, 'practice', 50), e(5, 'iron', 10), e(6, 'iron', 10)];
+  const p = goalProgress({ metric: 'head', days: 7, since: new Date(2026, 5, 1).toISOString() }, list); same(p.swings, 3, 'swings'); same(p.hits, 3, 'in range');
+  same(advise(list[5], list).focus, null, 'iron advice'); const told = advise(list[3], list); same(told.focus.key, 'head', 'practice advice'); same(/your last 3 practice swings/.test(told.why), true, 'words');
+});
+test('the club of a saved swing can be corrected', () => {
+  const was = localStorage.getItem('swings');
+  try {
+    localStorage.removeItem('swings'); const f = swing({}); keep('x', measure(f, findMoments(f), 'iron'), undefined);
+    setClub('x', 'practice'); same(all()[0].club, 'practice', 'changed'); setClub('x', 'junk'); same(all()[0].club, '', 'unknown');
   } finally { if (was === null) localStorage.removeItem('swings'); else localStorage.setItem('swings', was); }
 });
 test('a problem report has what was written, and leaves the details out when asked', () => {

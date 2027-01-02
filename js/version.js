@@ -1,2 +1,2 @@
 // Written by stamp.command.
-export const VERSION = '15a7385';
+export const VERSION = '3dd589b';

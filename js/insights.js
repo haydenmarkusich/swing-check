@@ -1,6 +1,6 @@
 // What a group of past swings says together. Every list is for one view and one club, oldest first:
 // a driver and a wedge swing are meant to differ, so mixing them would say nothing.
-import { METRICS, VIEWS, inside, unsureBy } from './advice.js';
+import { METRICS, VIEWS, inside, isPractice, unsureBy } from './advice.js';
 import { MARKS, middle as between, unpack } from './lines.js';
 import { POINT } from './swing.js';
 
@@ -116,9 +116,10 @@ export function goodShots(swings, view) {
   return { good: good.length, other: other.length, enough: true, found };
 }
 
+// Practice swings without a club aren't part of it.
 // A goal so far: { swings, hits, before, now } since it was set. before is from the swings leading up to it.
 export function goalProgress(goal, swings) {
-  const fits = swings.filter((e) => goal.metric in e.values);
+  const fits = swings.filter((e) => goal.metric in e.values && !isPractice(e.club));
   const since = fits.filter((e) => e.at >= goal.since), prior = fits.filter((e) => e.at < goal.since).slice(-RECENT);
   const average = (list) => (list.length >= 3 ? mean(valuesOf(list, goal.metric)) : null);
   const judged = since.map((e) => inRange(goal.metric, e.values[goal.metric], e.club)).filter((v) => v != null);

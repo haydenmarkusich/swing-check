@@ -5,7 +5,7 @@ import { MOMENTS, CLUBS, measure, indexAt, blend, turned } from './swing.js';
 import { openCamera, recordSwing } from './live.js';
 import { askLevel, watchLevel } from './level.js';
 import { skeleton, headRings, setupLines, handTrail, clubLine, ballLine, head, ghost, grid } from './draw.js';
-import { describe, spoken, summed, PROBLEMS, LIVE, METRICS, VIEWS, SHOTS, swingLabel } from './advice.js';
+import { describe, spoken, summed, PROBLEMS, LIVE, METRICS, VIEWS, SHOTS, isPractice, swingLabel } from './advice.js';
 import { keep, usual, all, setShot, shotOf, loadFile } from './history.js';
 import { drawProgress, showPart } from './progress.js';
 import { drawHome } from './home.js';
@@ -49,8 +49,9 @@ const icon = (button, name) => button.querySelector('use').setAttribute('href', 
 /* ---------- the club ---------- */
 
 const saved = { // the last club used; private browsing can refuse to store it, which is fine
-  get() { try { return localStorage.getItem('club') ?? ''; } catch { return ''; } },
-  set(v) { try { localStorage.setItem('club', v); } catch { /* not kept */ } },
+  // Practice swings without a club are only remembered for the day, so the next real swing isn't taken for one.
+  get() { try { return Date.now() < Number(localStorage.getItem('practiceUntil')) ? 'practice' : localStorage.getItem('club') ?? ''; } catch { return ''; } },
+  set(v) { try { if (isPractice(v)) localStorage.setItem('practiceUntil', Date.now() + 12 * 36e5); else { localStorage.removeItem('practiceUntil'); localStorage.setItem('club', v); } } catch { /* not kept */ } },
 };
 const savedClub = () => (CLUBS[saved.get()] ? saved.get() : '');
 $('club').append(new Option('Choose a club', ''), ...Object.entries(CLUBS).map(([k, c]) => new Option(c.name, k)));
@@ -341,7 +342,7 @@ function lastSwing(s) {
     el('p', { className: 'live-name', textContent: `Swing ${s.number}, ${s.headline.name.toLowerCase()}` }),
     el('p', { className: `live-value ${s.headline.grade}`, textContent: s.headline.value }),
     el('p', { textContent: s.advice }),
-    !all().some((e) => e.id === s.id) ? '' : choice(`How did shot ${s.number} go?`, SHOTS, shotOf(s.id), (v) => { setShot(s.id, shotOf(s.id) === v ? undefined : v); draw(); }));
+    isPractice(s.club) || !all().some((e) => e.id === s.id) ? '' : choice(`How did shot ${s.number} go?`, SHOTS, shotOf(s.id), (v) => { setShot(s.id, shotOf(s.id) === v ? undefined : v); draw(); }));
   draw();
 }
 
@@ -432,7 +433,7 @@ async function check() {
     entry = source === 'example' || source === 'golfer' ? null : source === 'live' ? `live|${Date.now()}`
       : sameSwing(`${file.name}|${file.size}|${file.lastModified}|`, found.frames[found.moments.impact].t);
     let measured = measure(found.frames, found.moments, $('club').value, found.slowdown);
-    if (!fromCamera && canFollow(found, measured.view)) {
+    if (!fromCamera && !isPractice($('club').value) && canFollow(found, measured.view)) {
       const track = (share, canvas, frame) => { report('club', share, canvas, frame); $('busyText').textContent = 'Following the club…'; };
       found.club = await followClub(video, found, measured, track, mine.signal).catch((e) => { mine.signal.throwIfAborted(); failed(e); }); // the rest still counts
       measured = measure(found.frames, found.moments, $('club').value, found.slowdown, found.club);
@@ -700,7 +701,7 @@ function showResults() {
     el('p', { className: 'eyebrow', textContent: focus ? 'Work on this first' : source === 'example' ? 'What it found' : 'Your swing' }),
     el('h2', { textContent: focus ? focus.title : result.view !== 'front' && result.view !== 'side' ? 'Film from the front or side for a full check' : measured ? 'Nothing big stands out' : 'Not enough to go on' }),
     el('p', { textContent: focus ? focus.fix : result.view !== 'front' && result.view !== 'side' ? 'From the front, the golfer’s chest faces the camera. From the side, the camera is behind the hands, looking toward the target.' : group ? (single ? `${single.name} was off in this one, but not in most of ${group.name}, so there’s nothing to change yet.` : `Looking at ${group.name} together, no number needs fixing first.`) : measured ? 'No single number needs fixing first. Check a few more swings to see if that holds up.' : 'Try another video with the whole swing in view.' }),
-    focus && kept && el('p', { className: 'small', textContent: group ? group.why : $('club').value ? 'From this swing only. After 3 with the same club, it goes by your last few together.' : 'From this swing only. Choose a club, and after 3 swings it goes by your last few together.' }),
+    focus && kept && el('p', { className: 'small', textContent: group ? group.why : isPractice($('club').value) ? 'From this swing only. After 3 without a club, it goes by your last few together.' : $('club').value ? 'From this swing only. After 3 with the same club, it goes by your last few together.' : 'From this swing only. Choose a club, and after 3 swings it goes by your last few together.' }),
     focus && kept && here.values[focus.id] !== undefined && checking?.metric !== focus.id ? el('button', { className: 'main', textContent: 'Check if the drill helps', onclick: () => { startDrill(focus.id, here, all()); showResults(); $('results').querySelector('.drill')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } }) : null,
     focus && entry && goal()?.metric !== focus.id ? el('button', { textContent: 'Make this my goal', onclick: () => { setGoal(focus.id); showResults(); } }) : null);
   const aim = entry && list.find((m) => m.id === goal()?.metric && m.value !== '–');
@@ -743,7 +744,7 @@ function showResults() {
     action('adjust', 'Fix a moment in the wrong place', () => { if (!$('level').hidden) $('leanDone').click(); $('fix').hidden = false; video.pause(); $('viewer').scrollIntoView({ behavior: 'smooth', block: 'start' }); }),
     action('report', 'Report a problem', report));
   const videoNote = el('div', { id: 'videoNote' });
-  const shot = kept && el('div', { className: 'shot' }, el('h3', { textContent: 'How did the shot go?' }),
+  const shot = kept && !isPractice(here.club) && el('div', { className: 'shot' }, el('h3', { textContent: 'How did the shot go?' }),
     choice('How did the shot go?', SHOTS, shotOf(entry), (v) => { setShot(entry, shotOf(entry) === v ? undefined : v); showResults(); }));
 
   const together = here && bothCard(here, all());

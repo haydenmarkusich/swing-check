@@ -49,9 +49,12 @@ export const CLUBS = {
   wood: { name: 'Fairway wood or hybrid', stance: { good: [1.1, 1.6], close: [0.9, 1.8] }, headBack: 0 },
   iron: { name: 'Iron', stance: { good: [1.0, 1.4], close: [0.8, 1.6] }, headBack: 0 },
   wedge: { name: 'Wedge', stance: { good: [0.8, 1.2], close: [0.7, 1.4] }, headBack: 0 },
+  // Without a club's weight the downswing is much faster, so tempo isn't judged. Neither is stance, which depends on the club.
+  practice: { name: 'No club, practice swing', short: 'Practice swing', practice: true, headBack: 0 },
 };
 
 const POSSIBLE_TEMPO = [1.2, 8];   // outside this the swing was misread, or the video changes speed partway
+const WITHOUT_CLUB = [1.2, 12];
 const TYPICAL_DOWNSWING = 0.26; // seconds, used only to guess how much a clip is slowed down
 const TYPICAL_BACKSWING = 0.8;
 const FACE_ON_MIN = 0.45;       // shoulder width / torso length seen by the camera at setup
@@ -580,8 +583,10 @@ export function measure(frames, moments, club, knownSlowdown, shaft) {
   tempo.grade = gradeRange(tempo.value, RANGES.tempo);
   tempo.quick = tempo.value < (RANGES.tempo.good[0] + RANGES.tempo.good[1]) / 2;
   // Phones often slow only the middle of a video. Then the two halves of the swing play at different speeds.
-  tempo.partly = knownSlowdown === undefined && slowdown > 1 && (tempo.value < RANGES.tempo.close[0] || tempo.value > RANGES.tempo.close[1]);
-  tempo.odd = tempo.value < POSSIBLE_TEMPO[0] || tempo.value > POSSIBLE_TEMPO[1];
+  const practice = Boolean(forClub?.practice), possible = practice ? WITHOUT_CLUB : POSSIBLE_TEMPO;
+  tempo.partly = !practice && knownSlowdown === undefined && slowdown > 1 && (tempo.value < RANGES.tempo.close[0] || tempo.value > RANGES.tempo.close[1]);
+  tempo.odd = tempo.value < possible[0] || tempo.value > possible[1];
+  if (practice) tempo.grade = 'practice';
   if (moments.setupFound === false || tempo.odd) tempo.grade = 'unsure';
 
   // Side-to-side movement since setup, as a share of shoulder width. Positive is toward
@@ -609,7 +614,7 @@ export function measure(frames, moments, club, knownSlowdown, shaft) {
     value: restOf((p) => Math.abs(p[POINT.leftAnkle].x - p[POINT.rightAnkle].x)) / shoulders,
     seen: restOf((p) => Math.min(p[POINT.leftAnkle].v, p[POINT.rightAnkle].v)),
   };
-  stance.grade = stance.seen < 0.4 ? 'unsure' : forClub ? gradeRange(stance.value, forClub.stance) : 'club';
+  stance.grade = stance.seen < 0.4 ? 'unsure' : practice ? 'practice' : forClub ? gradeRange(stance.value, forClub.stance) : 'club';
 
   const hipDrift = drift((p) => mid(p[POINT.leftHip], p[POINT.rightHip]));
   let swayAt = setup;
@@ -645,7 +650,7 @@ export function measure(frames, moments, club, knownSlowdown, shaft) {
   const side = view === 'side' ? measureSide(frames, moments, restOf, torso) : {};
   const lead = (view === 'side' ? side.facing > 0 : leadIsLeft) ? 0 : 1;
   const balance = afterFinish(frames, finish, lead, slowdown, torso);
-  if (shaft && view === 'side') side.plane = clubPlane(shaft, frames, moments, side.facing, torso);
+  if (shaft && view === 'side' && !practice) side.plane = clubPlane(shaft, frames, moments, side.facing, torso);
   if (side.path) side.path.rough = span < ROUGH_PATH ? 'few' : shoulders / torso >= SIDE_ON_MAX ? 'angle' : null;
 
   return { club: forClub ? club : null, view, tempo, stance, head, sway, arm, weight, balance, ...side, faceOn, slowdown, target,

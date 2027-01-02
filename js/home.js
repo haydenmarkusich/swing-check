@@ -1,5 +1,5 @@
 // The start screen: the last swing as moving lines, how things are going, and the newest swings.
-import { METRICS, VIEWS, SHOTS, clubName, dayTime } from './advice.js';
+import { METRICS, VIEWS, SHOTS, clubName, dayTime, isPractice } from './advice.js';
 import { consistency, inRange, goalProgress, ENOUGH } from './insights.js';
 import { goal } from './goal.js';
 import { play, thumb } from './figure.js';
@@ -32,7 +32,7 @@ export function swingRow(e, tap) {
 export function drawHome(swings, actions) {
   const last = swings.at(-1), kept = swings.findLast((e) => e.lines);
   $('heroLabel').textContent = last ? `Last swing, ${day(last.at)}` : 'Swing Check';
-  $('heroTitle').textContent = !last ? 'See what your swing is doing' : 'tempo' in last.values ? `${METRICS.tempo.format(last.values.tempo)} tempo` : 'Ready for another?';
+  $('heroTitle').textContent = !last ? 'See what your swing is doing' : 'tempo' in last.values && !isPractice(last.club) ? `${METRICS.tempo.format(last.values.tempo)} tempo` : 'Ready for another?';
   $('heroText').textContent = last ? verdict(last) : 'Film it from the front or side. You get your numbers and one thing to work on.';
   play($('heroFigure'), last?.lines ? unpack(last.lines) : last && kept ? unpack(kept.lines) : PROS[0].frames);
 
@@ -50,7 +50,7 @@ export function drawHome(swings, actions) {
     const g = goal(), p = g && goalProgress(g, swings), left = ENOUGH - alike.length;
     tiles.replaceChildren(
       el('button', { className: 'tile', onclick: actions.trends }, ring(steady?.score ?? null), el('b', { textContent: 'Consistency' }),
-        el('small', { textContent: steady ? `${clubName(last.club)}, last ${steady.count}` : left > 0 ? `${left} more ${left === 1 ? 'swing' : 'swings'} with ${last.club ? clubName(last.club).toLowerCase() : 'one club'}` : 'Not enough numbers yet' })),
+        el('small', { textContent: steady ? `${clubName(last.club)}, last ${steady.count}` : left > 0 ? `${left} more ${left === 1 ? 'swing' : 'swings'} ${isPractice(last.club) ? 'without a club' : `with ${last.club ? clubName(last.club).toLowerCase() : 'one club'}`}` : 'Not enough numbers yet' })),
       g ? el('button', { className: 'tile', onclick: actions.practice }, ring(p.judged ? Math.round(p.hits / p.judged * 100) : null, p.judged ? `${p.hits}/${p.judged}` : '–'), el('b', { textContent: METRICS[g.metric].name }), el('small', { textContent: p.judged ? 'Your goal, swings in range' : 'Your goal, no swings yet' }))
         : el('button', { className: 'tile', onclick: actions.practice }, el('span', { className: 'tile-icon' }, icon('target')), el('b', { textContent: 'Set a goal' }), el('small', { textContent: 'One thing to practice' })));
   }

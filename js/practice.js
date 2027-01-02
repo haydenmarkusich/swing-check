@@ -1,5 +1,5 @@
 // The practice screen: start a session, the goal, and what the last session's swings had in common.
-import { METRICS, VIEWS, SHOTS, PROBLEMS, clubName } from './advice.js';
+import { METRICS, VIEWS, SHOTS, PROBLEMS, clubName, isPractice } from './advice.js';
 import { all, setShot } from './history.js';
 import { consistency, inRange, ENOUGH } from './insights.js';
 import { goal, goalCard } from './goal.js';
@@ -77,6 +77,6 @@ function summary(session, actions, again) {
       el('div', { className: 'card list' }, ...[...swings].reverse().map((s) => el('div', { className: 'session-swing' },
         el('div', {}, el('b', { textContent: `Swing ${s.number}` }), el('p', { className: 'small', textContent: s.summary })),
         s.blob ? el('button', { textContent: 'Watch', onclick: () => actions.watch(s) }) : null,
-        s.entry ? choice(`How did shot ${s.number} go?`, SHOTS, s.entry.shot, (v) => { setShot(s.id, s.entry.shot === v ? undefined : v); again(); }) : null))),
+        s.entry && !isPractice(s.entry.club) ? choice(`How did shot ${s.number} go?`, SHOTS, s.entry.shot, (v) => { setShot(s.id, s.entry.shot === v ? undefined : v); again(); }) : null))),
       el('p', { className: 'small', textContent: `Numbers and lines are saved. Videos of the newest ${VIDEOS} swings stay until you close the app or start a new session, so save any you want to keep.` })));
 }

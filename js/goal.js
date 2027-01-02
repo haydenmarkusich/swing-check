@@ -1,5 +1,5 @@
 // One thing to practice for a week or two: kept in this browser, shown on the start and progress screens.
-import { METRICS, VIEWS, drillFor } from './advice.js';
+import { METRICS, VIEWS, drillFor, isPractice } from './advice.js';
 import { goalProgress } from './insights.js';
 import { el, ring } from './dom.js';
 
@@ -27,7 +27,7 @@ export function goalCard(swings, redraw) {
       el('button', { textContent: 'Set this goal', onclick: () => { setGoal(what.value, +time.value); redraw(); } }));
   }
   const p = goalProgress(g, swings), { name, format, good } = METRICS[g.metric];
-  const last = swings.findLast((e) => g.metric in e.values), left = daysLeft(g);
+  const last = swings.findLast((e) => g.metric in e.values && !isPractice(e.club)), left = daysLeft(g);
   const range = good(last?.club ?? '');
   const [title, fix] = drillFor(g.metric, last?.values[g.metric], range);
   const view = VIEWS.front.metrics.includes(g.metric) ? (VIEWS.side.metrics.includes(g.metric) ? 'the front or side' : 'the front') : 'the side';

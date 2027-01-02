@@ -100,6 +100,10 @@ Results are read out loud in a session. The speaker button turns that off. Only 
 - **Your good shots** compares the swings you marked good with the rest, and only calls something different when the gap is big and steady. It needs 5 of each with one club.
 - **Practice goal** tracks one measurement for 1 or 2 weeks and gives you a drill for it. Set it in Practice or from a result.
 
+## Practice swings without a club
+
+Choose "No club, practice swing" in the club list. Without a club's weight the downswing is much faster, so tempo reads high. It's shown but not graded, and neither is stance width, which depends on the club. Everything else is judged as usual. These swings are listed in Progress and have their own averages, but they stay out of "All clubs", goals and the advice for real clubs. The choice is forgotten after 12 hours. If a saved swing has the wrong club, open it under Swings and change it.
+
 ## Does a drill help?
 
 "Check if the drill helps" on a result remembers that number. Do the drill, film 1 to 3 more swings from the same side with the same club, and the app shows before and after. It only says "Better" when the change is bigger than what happens by itself, which depends on how exact the video is, how much swings vary, and how many there are (`drillResult` in `js/insights.js`). Swings from the same day count as "before", and a check ends after a week. It can't tell whether a change lasts, so check again another day.
