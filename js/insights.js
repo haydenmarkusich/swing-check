@@ -1,6 +1,6 @@
 // What a group of past swings says together. Every list is for one view and one club, oldest first:
 // a driver and a wedge swing are meant to differ, so mixing them would say nothing.
-import { METRICS, VIEWS, inside } from './advice.js';
+import { METRICS, VIEWS, inside, unsureBy } from './advice.js';
 import { MARKS, middle as between, unpack } from './lines.js';
 import { POINT } from './swing.js';
 
@@ -44,6 +44,33 @@ export function biggestIssue(groups) {
     if (key === 'balance') m.off /= 1.5; // a step at the end matters less than what led to it
     return m.grade === 'close' && had.length < TOGETHER && (key === 'tempo' || key === 'path') ? null : m;
   })).filter((m) => m && rank[m.grade]).sort((a, b) => rank[b.grade] - rank[a.grade] || b.off - a.off)[0] ?? null;
+}
+
+// Did a number change after a drill? check: { metric, view, before: [ids], since } from drill.js. Returns null if the swings
+// from before are gone. word: reached or better (closer to the good range), same (it changes this much by itself), past
+// (over to the other side), worse, or fine (good both times). missed: why the newest swing doesn't count.
+export function drillResult({ metric, view, before, since }, swings) {
+  const had = swings.filter((e) => before.includes(e.id) && e.view === view && metric in e.values), { club } = had.at(-1) ?? {};
+  const first = had.filter((e) => e.club === club), later = swings.filter((e) => e.at > since && !before.includes(e.id));
+  if (!first.length) return null;
+  const then = later.filter((e) => e.view === view && e.club === club && metric in e.values).slice(-MOST), last = later.at(-1);
+  const missed = !last || then.includes(last) ? null : last.view !== view ? 'view' : last.club !== club ? 'club' : 'unread';
+  const forward = metric === 'head' && first.filter(headForward).length > first.length / 2, range = METRICS[metric].good(forward ? '' : club);
+  const unit = metric === 'tempo' || metric === 'stance' ? 0.1 : 1, steps = (v) => Math.round(v / unit), write = (n) => (unit === 1 ? `${n}${/°/.test(METRICS[metric].format(n)) ? '°' : '%'}` : (n * unit).toFixed(1));
+  const sum = (list) => ({ value: middle(list.map((e) => e.values[metric])), count: list.length });
+  const was = sum(first), out = { club, forward, range, before: was, now: null, missed };
+  if (!then.length) return out;
+  // Each reading can be off, and no two swings are alike. More swings make the middle one surer.
+  const loose = (list) => {
+    const values = list.map((e) => e.values[metric]), off = middle(list.map((e) => e.off?.[metric] ?? unsureBy(metric, e.values[metric])));
+    return Math.hypot(off, Math.max(METRICS[metric].noise, list.length >= TOGETHER ? spread(values) * 1.3 : 0)) / Math.sqrt(list.length);
+  };
+  // Judged on the numbers people see, so the words never disagree with them.
+  const now = sum(then), change = Math.abs(steps(now.value) - steps(was.value)), room = Math.ceil(Math.hypot(loose(first), loose(then)) / unit - 1e-9);
+  const miss = (v) => { const s = steps(v) * unit; return !range || (s >= range[0] - 1e-9 && s <= range[1] + 1e-9) ? 0 : s < range[0] ? s - range[0] : s - range[1]; };
+  const a = miss(was.value), b = miss(now.value);
+  const word = change <= room ? 'same' : !b ? (a ? 'reached' : 'fine') : a && Math.sign(a) !== Math.sign(b) ? 'past' : Math.abs(b) < Math.abs(a) ? 'better' : 'worse';
+  return { ...out, now, change: write(change), room: write(room), word };
 }
 
 // The grade of a saved number, and how far off it is: 1 is the far edge of "close". No grade without a range.

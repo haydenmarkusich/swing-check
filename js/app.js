@@ -15,6 +15,8 @@ import { advise, bothCard } from './both.js';
 import { fitted, sized, timeOf, standing, linesOf, pack, unpack } from './lines.js';
 import { newSession, addSwing, drawPractice } from './practice.js';
 import { goal, setGoal } from './goal.js';
+import { drill, drillCard, startDrill } from './drill.js';
+import { drawReport, trouble } from './report.js';
 import { rivals, addGolfer, drawGolfers } from './golfers.js';
 import { speak, wakeVoice, voiceOn, setVoice, canSpeak } from './voice.js';
 import { videoWithLines } from './share.js';
@@ -41,6 +43,7 @@ let made = null;       // the video with lines, once it's been made
 let session = null;    // the current or last practice session
 let place = null;      // where this golfer stands and how big they are, to fit the pro's lines to them
 
+const failed = (e) => { console.error(e); trouble(e); }; // and a problem report can include it
 const icon = (button, name) => button.querySelector('use').setAttribute('href', `#i-${name}`);
 
 /* ---------- the club ---------- */
@@ -65,16 +68,16 @@ $('file').addEventListener('change', () => { const f = $('file').files[0]; $('fi
 
 /* ---------- moving between screens ---------- */
 
-const TAB = { pick: 'check', film: 'check', golfers: 'check', practice: 'practice', progress: 'progress' };
+const TAB = { pick: 'check', film: 'check', golfers: 'check', report: 'check', practice: 'practice', progress: 'progress' };
 const START = { check: 'pick', practice: 'practice', progress: 'progress' };
 const workTab = () => (source === 'session' ? 'practice' : 'check'); // where the open swing belongs
 let tab = 'check';
 
 function show(name) {
-  for (const id of ['pick', 'film', 'golfers', 'work', 'practice', 'progress']) $(id).hidden = id !== name;
-  tab = TAB[name] ?? workTab();
+  for (const id of ['pick', 'film', 'golfers', 'report', 'work', 'practice', 'progress']) $(id).hidden = id !== name;
+  tab = name === 'report' && url ? workTab() : TAB[name] ?? workTab();
   for (const b of $('tabs').children) { if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
-  $('again').hidden = !['work', 'film', 'golfers'].includes(name);
+  $('again').hidden = !['work', 'film', 'golfers', 'report'].includes(name);
   document.body.dataset.screen = name;
   stopFigure();
   if (name === 'pick') {
@@ -88,6 +91,7 @@ function show(name) {
     golfer = { ...who, id: `golfer|${Date.now()}` };
     $('club').value = who.club;
   }, loadFile);
+  if (name === 'report') drawReport($('report'), aboutSwing());
   if (name === 'work') { $('clubWork').append($('clubBox')); layout(); }
 }
 function go(name, top = true) { show(name); if (top) scrollTo(0, 0); }
@@ -98,17 +102,33 @@ $('tabs').addEventListener('click', (e) => {
   if (!to) return;
   video.pause();
   const open = url && workTab() === to;
-  if (open && tab !== to) { go('work'); if (swing) showResults(); return; } // a shot or the goal may have changed
+  if (open && $('work').hidden) { go('work'); if (swing) showResults(); return; } // a shot or the goal may have changed
   if (open) clear();
   go(START[to]);
 });
 $('again').addEventListener('click', () => {
+  if (!$('report').hidden && url) { go('work'); if (swing) showResults(); return; }
   if ($('work').hidden) return go('pick');
   const back = golfer ? 'golfers' : START[workTab()];
   clear(); go(back);
 });
 $('toFilm').addEventListener('click', () => go('film'));
 $('toGolfers').addEventListener('click', () => go('golfers'));
+for (const id of ['toReport', 'reportProblem']) $(id).addEventListener('click', report);
+function report() { video.pause(); go('report'); }
+
+// What a problem report says about the open swing. Not the file's name, and never the video.
+function aboutSwing() {
+  if (!url) return [];
+  const where = { upload: 'Uploaded video', example: 'Example', golfer: 'A golfer to compare with', live: 'Live recording', session: 'Practice session' }[source];
+  const lines = [`${where}${video.videoWidth ? `: ${video.videoWidth} × ${video.videoHeight}` : ''}${clip ? `, ${clip.length.toFixed(1)}s long, checked ${clip.from.toFixed(1)}s to ${clip.to.toFixed(1)}s` : ''}`];
+  if (!$('problem').hidden) lines.push(`It said: ${$('problem').textContent}`);
+  if (!swing) return lines;
+  const { moments, frames, fps } = swing, { list } = describe(result, source === 'live' || source === 'session');
+  return [...lines, `View ${result.view}, ${result.club ?? 'no club'}, ${result.leadIsLeft ? 'right' : 'left'}-handed, ${result.slowdown > 1 ? `slowed ${result.slowdown} times` : 'normal speed'}${fps ? `, ${Math.round(fps)} pictures a second` : ''}${swing.lean ? `, straightened ${swing.lean}°` : ''}`,
+    `Moments: ${MOMENTS.map((m) => `${m} ${(moments.times?.[m] ?? frames[moments[m]].t).toFixed(2)}s`).join(', ')}`,
+    ...list.filter((m) => m.grade !== 'angle').map((m) => `${m.name}: ${m.value} (${m.verdict})`)];
+}
 
 let shown = ''; // which pro swing an example is, so it isn't compared with itself
 // The examples go through exactly the same steps as anyone's own video.
@@ -196,7 +216,7 @@ function say(box, code) {
   box.hidden = !code;
   if (code) box.textContent = PROBLEMS[code] ?? PROBLEMS.other;
 }
-const problem = (code) => say($('problem'), code);
+const problem = (code) => { say($('problem'), code); $('reportProblem').hidden = !code; };
 const startProblem = (code) => say($('startProblem'), code);
 
 /* ---------- live recording ---------- */
@@ -259,7 +279,7 @@ async function goLive(mode = 'one') {
         if (going) { const last = clipped; clipped = null; await sessionSwing(going, last, mine.cancel.signal); }
       } while (going);
     } catch (e) {
-      if (!mine.cancel.signal.aborted) { trouble = typeof e.code === 'string' ? e.code : 'other'; if (trouble === 'other') console.error(e); }
+      if (!mine.cancel.signal.aborted) { trouble = typeof e.code === 'string' ? e.code : 'other'; if (trouble === 'other') failed(e); }
     } finally {
       camera?.close();
       $('camera').srcObject = null;
@@ -301,7 +321,7 @@ async function sessionSwing(going, { blob, last }, cancel) {
     speak(spoken(told, aim));
   } catch (e) {
     cancel.throwIfAborted();
-    if (!e.code) console.error(e);
+    if (!e.code) failed(e);
     liveStatus('missed');
     speak('Couldn’t read that one.');
     await new Promise((r) => setTimeout(r, 1500));
@@ -414,7 +434,7 @@ async function check() {
     let measured = measure(found.frames, found.moments, $('club').value, found.slowdown);
     if (!fromCamera && canFollow(found, measured.view)) {
       const track = (share, canvas, frame) => { report('club', share, canvas, frame); $('busyText').textContent = 'Following the club…'; };
-      found.club = await followClub(video, found, measured, track, mine.signal).catch((e) => { mine.signal.throwIfAborted(); console.error(e); }); // the rest still counts
+      found.club = await followClub(video, found, measured, track, mine.signal).catch((e) => { mine.signal.throwIfAborted(); failed(e); }); // the rest still counts
       measured = measure(found.frames, found.moments, $('club').value, found.slowdown, found.club);
     }
     swing = found; result = measured;
@@ -423,7 +443,7 @@ async function check() {
     if (fromCamera) speak(spoken(toldOf(entry, result, true), goal()?.metric));
   } catch (e) {
     if (mine.signal.aborted) return;
-    if (!e.code) console.error(e);
+    if (!e.code) failed(e);
     if (fromCamera) trimText();
     problem(typeof e.code === 'string' ? e.code : 'other');
   } finally {
@@ -642,6 +662,7 @@ function showResults() {
   const ready = golfer && (result.view === 'front' || result.view === 'side') && addGolfer({ ...golfer, view: result.view, lines: pack(linesOf(swing.calm, swing.moments, result)),
     values: Object.fromEntries(VIEWS[result.view].metrics.filter((k) => !['angle', 'unsure'].includes(result[k]?.grade)).map((k) => [k, result[k]?.value])) });
   lean(); layers();
+  const here = kept && all().find((e) => e.id === entry), checking = here && drill(), card = checking && drillCard(all(), showResults, () => { const back = START[workTab()]; clear(); go(back); });
   const { list, focus, single, group } = toldOf(kept && entry, result, fromCamera);
   const opened = new Set([...$('results').querySelectorAll('details[open]')].map((d) => d.dataset.id));
   $('trim').hidden = true;
@@ -680,6 +701,7 @@ function showResults() {
     el('h2', { textContent: focus ? focus.title : result.view !== 'front' && result.view !== 'side' ? 'Film from the front or side for a full check' : measured ? 'Nothing big stands out' : 'Not enough to go on' }),
     el('p', { textContent: focus ? focus.fix : result.view !== 'front' && result.view !== 'side' ? 'From the front, the golfer’s chest faces the camera. From the side, the camera is behind the hands, looking toward the target.' : group ? (single ? `${single.name} was off in this one, but not in most of ${group.name}, so there’s nothing to change yet.` : `Looking at ${group.name} together, no number needs fixing first.`) : measured ? 'No single number needs fixing first. Check a few more swings to see if that holds up.' : 'Try another video with the whole swing in view.' }),
     focus && kept && el('p', { className: 'small', textContent: group ? group.why : $('club').value ? 'From this swing only. After 3 with the same club, it goes by your last few together.' : 'From this swing only. Choose a club, and after 3 swings it goes by your last few together.' }),
+    focus && kept && here.values[focus.id] !== undefined && checking?.metric !== focus.id ? el('button', { className: 'main', textContent: 'Check if the drill helps', onclick: () => { startDrill(focus.id, here, all()); showResults(); $('results').querySelector('.drill')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } }) : null,
     focus && entry && goal()?.metric !== focus.id ? el('button', { textContent: 'Make this my goal', onclick: () => { setGoal(focus.id); showResults(); } }) : null);
   const aim = entry && list.find((m) => m.id === goal()?.metric && m.value !== '–');
   const aimed = aim && el('p', { className: 'notice', textContent: `Your goal, ${aim.name.toLowerCase()}: ${aim.value}. ${aim.verdict}.` });
@@ -718,12 +740,13 @@ function showResults() {
     fromCamera ? action('save', 'Save the plain video', () => giveFile(swingFile(file))) : null,
     source === 'upload' || golfer ? action('cut', 'Check another swing in this video', pickPart) : null,
     action('level', 'Straighten the video', straighten),
-    action('adjust', 'Fix a moment in the wrong place', () => { if (!$('level').hidden) $('leanDone').click(); $('fix').hidden = false; video.pause(); $('viewer').scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
+    action('adjust', 'Fix a moment in the wrong place', () => { if (!$('level').hidden) $('leanDone').click(); $('fix').hidden = false; video.pause(); $('viewer').scrollIntoView({ behavior: 'smooth', block: 'start' }); }),
+    action('report', 'Report a problem', report));
   const videoNote = el('div', { id: 'videoNote' });
   const shot = kept && el('div', { className: 'shot' }, el('h3', { textContent: 'How did the shot go?' }),
     choice('How did the shot go?', SHOTS, shotOf(entry), (v) => { setShot(entry, shotOf(entry) === v ? undefined : v); showResults(); }));
 
-  const saved = kept && all().find((e) => e.id === entry), together = saved && bothCard(saved, all());
+  const together = here && bothCard(here, all());
 
   // How many pixels tall the golfer is, from ankles to shoulders, in the picture the tracker gets.
   const pixels = place.size * video.videoHeight * Math.min(1, LONG_SIDE / Math.max(video.videoWidth, video.videoHeight));
@@ -731,7 +754,7 @@ function showResults() {
     pixels < SMALL && el('p', { className: 'notice', textContent: `${golfer ? 'The golfer looks' : 'You look'} small in this video, so the numbers and lines are rough. Film closer, with the whole body just fitting in the picture.` }),
     !golfer && result.tempo.grade !== 'unsure' && result.view !== 'front' && result.view !== 'side' && el('p', { className: 'notice', textContent: result.view === 'behind' ? 'This looks filmed from behind the golfer’s back, so tempo is the only thing that can be measured.' : 'This looks filmed from halfway between the front and the side, so tempo is the only thing that can be measured.' }),
     result.leaning ? el('div', { className: 'notice' }, el('p', { textContent: `This video may be leaning by about ${Math.abs(result.leaning)}°, which throws off the numbers.` }), el('button', { textContent: 'Straighten it', onclick: straighten })) : null,
-    who || top, aimed, shot, rows, key, together, again, videoNote, actions, guide, about, kept && el('p', { className: 'small', textContent: 'Saved to your progress.' })].filter(Boolean));
+    ...(card && here.at > checking.since ? [card, who || top] : [who || top, card]), aimed, shot, rows, key, together, again, videoNote, actions, guide, about, kept && el('p', { className: 'small', textContent: 'Saved to your progress.' })].filter(Boolean));
   videoReady();
 }
 
@@ -775,7 +798,7 @@ async function makeVideo() {
     made = swingFile(blob, 'swing-lines');
   } catch (e) {
     if (mine.signal.aborted) return;
-    if (!e.code) console.error(e);
+    if (!e.code) failed(e);
     trouble = PROBLEMS[e.code] ?? PROBLEMS.other;
   } finally {
     if (job === mine) { job = null; idle(); jump(swing.moments.setup); videoReady(trouble); }

@@ -100,6 +100,14 @@ Results are read out loud in a session. The speaker button turns that off. Only 
 - **Your good shots** compares the swings you marked good with the rest, and only calls something different when the gap is big and steady. It needs 5 of each with one club.
 - **Practice goal** tracks one measurement for 1 or 2 weeks and gives you a drill for it. Set it in Practice or from a result.
 
+## Does a drill help?
+
+"Check if the drill helps" on a result remembers that number. Do the drill, film 1 to 3 more swings from the same side with the same club, and the app shows before and after. It only says "Better" when the change is bigger than what happens by itself, which depends on how exact the video is, how much swings vary, and how many there are (`drillResult` in `js/insights.js`). Swings from the same day count as "before", and a check ends after a week. It can't tell whether a change lasts, so check again another day.
+
+## Reporting a problem
+
+"Report a problem" is on the Check screen, under every result, and next to a video that couldn't be read. It writes a message with what went wrong and, unless that's switched off, the browser, app version, last errors and the open swing's numbers. All of it can be read first. It's then shared as a message, copied, or opened as a GitHub issue. The app sends nothing by itself, and the video and its name are never included. The version is in `js/version.js`, and `git log -S <version> -- js/version.js` finds the commit.
+
 ## Saving the video
 
 "Save or share with lines" on a result makes a video of the swing with the lines drawn on it. It's made in the browser by playing the swing once, so it takes about as long as the clip. Browsers that can't record video say so.
@@ -150,6 +158,8 @@ Everything runs in the browser and no video is uploaded. The MediaPipe library s
 - `js/share.js`: makes the video with the lines on it
 - `js/insights.js`: consistency, good shots and goal progress. No browser code
 - `js/goal.js`: the practice goal
+- `js/drill.js`: compares a number before and after a drill
+- `js/report.js`, `js/version.js`: problem reports, and the version they mention
 - `js/dom.js`, `js/save.js`: small helpers for page elements and saving files
 - `stamp.command`: run after every change, see above
 - `js/steady.js`: takes the twitching out of the drawn lines. Measurements use the original readings

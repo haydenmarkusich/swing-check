@@ -3,6 +3,7 @@ import { METRICS, VIEWS, SHOTS, PROBLEMS, clubName } from './advice.js';
 import { all, setShot } from './history.js';
 import { consistency, inRange, ENOUGH } from './insights.js';
 import { goal, goalCard } from './goal.js';
+import { drillCard } from './drill.js';
 import { el, choice, icon } from './dom.js';
 
 const VIDEOS = 20; // newest swings whose video stays open for replay, so the phone doesn't run out of memory
@@ -34,6 +35,7 @@ export function drawPractice(box, session, clubBox, actions) {
         el('button', { className: 'main', id: 'startPractice', onclick: some ? actions.more : actions.start }, icon('session'), some ? 'Hit more' : 'Start session'),
         some ? el('button', { textContent: 'New session', onclick: actions.start }) : null)),
     some && summary(session, actions, again),
+    drillCard(all(), again),
     goalCard(all(), again),
   ].filter(Boolean));
 }

@@ -28,10 +28,15 @@ const OFF_BY = {
   tempo: [0.05, 0.08, 0.15], stance: [0.03, 0.03, 0.03], head: [2, 2, 3], sway: [2, 2, 2], weight: [2, 2, 3], balance: [2, 3, 4], arm: [4, 5, 6],
   path: [6, 7, 10], plane: [2, 2, 2], bend: [1, 1, 1], knees: [1, 1, 2], posture: [1, 2, 3], hips: [1, 2, 4],
 };
+const amount = (key, value, k) => (key === 'tempo' ? OFF_BY.tempo[k] * value : OFF_BY[key][k]);
+export const unsureBy = (key, value) => amount(key, value, 2); // for a saved swing that doesn't say: as if it was at normal speed
+export function offBy(key, r) {
+  const k = r.tempo.frames >= 30 ? 0 : r.tempo.frames >= 12 ? 1 : 2;
+  return key === 'path' && r.path.rough === 'angle' ? OFF_BY.path[2] : Math.max(amount(key, r[key].value, k), key === 'plane' ? r.plane.spread : 0);
+}
 // The lowest and highest a measurement could really be.
 export function sureOf(key, r) {
-  const { value } = r[key], k = r.tempo.frames >= 30 ? 0 : r.tempo.frames >= 12 ? 1 : 2;
-  const by = key === 'tempo' ? OFF_BY.tempo[k] * value : key === 'path' && r.path.rough === 'angle' ? OFF_BY.path[2] : Math.max(OFF_BY[key][k], key === 'plane' ? r.plane.spread : 0);
+  const { value } = r[key], by = offBy(key, r);
   const signed = key === 'path' || key === 'plane' || key === 'weight';
   const under = key === 'tempo' && value > 4.5 ? Math.max(by, value * 0.15) : by;
   return [signed ? value - by : Math.max(0, value - under), key === 'arm' || key === 'knees' ? Math.min(180, value + by) : value + by];

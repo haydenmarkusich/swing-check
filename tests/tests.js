@@ -2,7 +2,9 @@
 // that the analysis reads the same numbers back.
 import { findMoments, measure, indexAt, median, fillGaps, blend, turned, splitAtCuts, turningPoints, finishedSwing, framing, SwingError, CLUBS } from '../js/swing.js';
 import { describe, spoken, drillFor, span, sureOf, METRICS, VIEWS } from '../js/advice.js';
-import { consistency, goodShots, goalProgress, inRange, judged } from '../js/insights.js';
+import { consistency, goodShots, goalProgress, inRange, judged, drillResult } from '../js/insights.js';
+import { drill, startDrill, dropDrill, drillCard } from '../js/drill.js';
+import { detailsOf, written, issueLink } from '../js/report.js';
 import { steady, follow, unswap } from '../js/steady.js';
 import { trend, backup, restore, all, keep, setShot } from '../js/history.js';
 import { added, addGolfer, removeGolfer, rivals } from '../js/golfers.js';
@@ -428,6 +430,49 @@ test('advice comes from several swings once there are three, and one odd swing d
   same(advise(e(4, {}, { club: '' }), same3), null, 'no club'); same(advise(e(4, {}, { club: 'driver' }), same3), null, 'another club');
   same(advise(e(24 * 40, {}), [...same3, e(24 * 40, {})]), null, 'long ago');
   const many = Array.from({ length: 9 }, (_, n) => e(n + 1, { sway: n < 4 ? 40 : 5 })); same(advise(many[8], many).count, 5, 'the last five'); same(advise(many[8], many).focus, null, 'old ones don’t count');
+});
+const posed = (n, posture, more = {}) => ({ id: `p${n}`, view: 'side', club: 'iron', at: new Date(2026, 5, 1, 10, n).toISOString(), values: { posture, tempo: 3 }, off: { posture: 1 }, ...more });
+test('drill check: a real change is told apart from one that happens by itself', () => {
+  const since = new Date(2026, 5, 1, 10, 5).toISOString(), check = { metric: 'posture', view: 'side', before: ['p1'], since };
+  const word = (was, ...now) => drillResult(check, [posed(1, was), ...now.map((v, i) => posed(6 + i, v))]);
+  same(word(11).now, null, 'nothing filmed yet'); same(word(11, 9).word, 'same', 'a little'); same(word(11, 5).word, 'reached', 'into the good range'); same(word(16, 9).word, 'better', 'closer');
+  same(word(8, 15).word, 'worse', 'worse'); same(word(6, 0).word, 'fine', 'good both times'); same(word(11, 5).change, '6°', 'how much');
+  const room = (o) => parseFloat(o.room); same(room(word(11, 5, 5, 5)) < room(word(11, 5)), true, 'more swings are surer');
+  same(word(11, 5, 5, 40).now.value, 5, 'one odd swing');
+  const rough = [posed(1, 11, { off: { posture: 9 } }), posed(6, 4, { off: { posture: 9 } })]; same(drillResult(check, rough).word, 'same', 'rough readings');
+  same(drillResult({ ...check, metric: 'bend' }, [posed(1, 0, { values: { bend: 10 } }), posed(6, 0, { values: { bend: 60 } })]).word, 'past', 'too far the other way');
+  same(drillResult(check, [posed(6, 5)]), null, 'the first swing is gone');
+});
+test('drill check: only swings like the first one count, and it says why', () => {
+  const check = { metric: 'posture', view: 'side', before: ['p1'], since: new Date(2026, 5, 1, 10, 5).toISOString() }, missed = (e) => drillResult(check, [posed(1, 11), e]);
+  same(missed(posed(7, 5, { club: 'driver' })).missed, 'club', 'club'); same(missed(posed(7, 5, { view: 'front', values: { head: 3 } })).missed, 'view', 'view'); same(missed(posed(7, 5, { values: { tempo: 3 } })).missed, 'unread', 'not measured');
+  same(missed(posed(7, 5, { club: 'driver' })).now, null, 'not counted'); same(missed(posed(3, 5)).now, null, 'from before the drill');
+});
+test('drill check: it’s kept for a week, uses the swings from the same day, and survives damage', () => {
+  const was = localStorage.getItem('drill'), now = new Date(2026, 5, 1, 11);
+  try {
+    const swings = [posed(1, 11, { id: 'old', at: new Date(2026, 4, 30).toISOString() }), posed(2, 12), posed(3, 10), posed(4, 9, { club: 'driver' })];
+    same(startDrill('posture', swings[2], swings, now).before.join(), 'p2,p3', 'same day, same club'); same(startDrill('posture', swings[0], swings, now).before.join(), 'old', 'an older swing by itself');
+    same(drill(+now + 6 * 864e5).metric, 'posture', 'kept'); same(drill(+now + 8 * 864e5), null, 'a week later');
+    localStorage.setItem('drill', JSON.stringify({ metric: 'posture', view: 'side', before: ['p3'], since: new Date().toISOString() }));
+    same(/posture lost before: 10°/i.test(drillCard(swings, () => {}).textContent), true, 'card'); same(/undefined|NaN/.test(drillCard([...swings, posed(5, 4, { at: new Date(Date.now() + 1000).toISOString() })], () => {}).textContent), false, 'words');
+    for (const bad of ['junk', '{}', '{"metric":"posture","view":"front","before":["a"],"since":"2026-06-01"}']) { localStorage.setItem('drill', bad); same(drill(), null, bad); }
+    dropDrill(); same(drillCard(swings, () => {}), null, 'finished');
+  } finally { if (was === null) localStorage.removeItem('drill'); else localStorage.setItem('drill', was); }
+});
+test('a swing keeps how far off each reading can be', () => {
+  const was = localStorage.getItem('swings');
+  try {
+    localStorage.removeItem('swings'); keep('x', readSide({}), undefined);
+    const [e] = all(); same(Object.keys(e.off).join(), Object.keys(e.values).join(), 'one for each number'); same(Object.values(e.off).every((v) => v >= 0), true, 'sizes');
+  } finally { if (was === null) localStorage.removeItem('swings'); else localStorage.setItem('swings', was); }
+});
+test('a problem report has what was written, and leaves the details out when asked', () => {
+  const about = detailsOf(['View side']), d = { kind: 'A number looks wrong', text: ' Tempo & 50%? ', details: true };
+  same(/View side/.test(about) && /App version [0-9a-f]{7}\n/.test(about), true, 'details'); same(written(d, about).includes('Tempo & 50%?'), true, 'text');
+  same(written({ ...d, details: false }, about), 'A number looks wrong\n\nTempo & 50%?', 'without details');
+  const link = new URL(issueLink(d, about)); same(link.hostname, 'github.com', 'where'); same(link.searchParams.get('title'), d.kind, 'title'); same(link.searchParams.get('body').includes('50%?'), true, 'body');
+  same(issueLink({ ...d, text: 'é'.repeat(9000) }, about).length < 12000, true, 'not endless');
 });
 // A picture with a soft background and a thin bright line from the hands.
 const shaftPicture = (deg, { long = 90, post = true } = {}) => {

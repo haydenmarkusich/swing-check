@@ -5,6 +5,7 @@ import { goal } from './goal.js';
 import { play, thumb } from './figure.js';
 import { PROS, unpack } from './lines.js';
 import { reminder } from './backup.js';
+import { drillCard } from './drill.js';
 import { el, ring, icon } from './dom.js';
 
 const $ = (id) => document.getElementById(id);
@@ -40,6 +41,8 @@ export function drawHome(swings, actions) {
 
   const safe = () => { const note = reminder(safe); $('keepSafe').replaceChildren(...(note ? [note] : [])); $('keepSafe').hidden = !note; };
   safe();
+  const checking = () => { const card = drillCard(swings, checking); $('drillHome').replaceChildren(...(card ? [card] : [])); $('drillHome').hidden = !card; };
+  checking();
   const tiles = $('tiles');
   tiles.hidden = !last;
   if (last) {

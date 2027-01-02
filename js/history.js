@@ -1,7 +1,7 @@
 // Keeps the numbers and body lines from past swings in this browser. No video is stored.
 import { added, restoreGolfers } from './golfers.js';
 import { CLUBS } from './swing.js';
-import { METRICS, VIEWS, SHOTS } from './advice.js';
+import { METRICS, VIEWS, SHOTS, offBy } from './advice.js';
 import { isPacked } from './lines.js';
 import { goal, keepGoal } from './goal.js';
 
@@ -22,6 +22,9 @@ function clean(e) {
   if (!Object.keys(values).length && older === undefined) return null;
   const entry = { id: e.id.slice(0, 200), at: at.toISOString(), club: Object.hasOwn(CLUBS, e.club) ? e.club : '', view: e.view, values, timing: TIMING };
   if (Number.isFinite(older ?? e.olderTempo) && !('tempo' in values)) entry.olderTempo = Math.round((older ?? e.olderTempo) * 100) / 100;
+  // How far off each reading can be, which depends on the video. See drill.js.
+  const off = Object.fromEntries(Object.keys(values).filter((k) => Number.isFinite(e.off?.[k]) && e.off[k] >= 0).map((k) => [k, Math.round(e.off[k] * 100) / 100]));
+  if (Object.keys(off).length) entry.off = off;
   if (isPacked(e.lines)) entry.lines = e.lines;
   if (Object.hasOwn(SHOTS, e.shot)) entry.shot = e.shot;
   return entry;
@@ -49,13 +52,13 @@ function write(list) {
 // Adds a swing, or updates it if it's already there (after changing the club, for example).
 // Returns whether it was kept.
 export function keep(id, result, lines) {
-  const values = {};
+  const values = {}, off = {};
   for (const k of VIEWS[result.view]?.metrics ?? []) {
     const m = result[k];
-    if (m && Number.isFinite(m.value) && !['angle', 'unsure'].includes(m.grade)) values[k] = m.value;
+    if (m && Number.isFinite(m.value) && !['angle', 'unsure'].includes(m.grade)) { values[k] = m.value; off[k] = offBy(k, result); }
   }
   const list = all(), old = list.find((e) => e.id === id);
-  const entry = clean({ id, at: old?.at ?? new Date().toISOString(), club: result.club ?? '', view: result.view, values, timing: TIMING, lines, shot: old?.shot });
+  const entry = clean({ id, at: old?.at ?? new Date().toISOString(), club: result.club ?? '', view: result.view, values, off, timing: TIMING, lines, shot: old?.shot });
   if (!entry) return false;
   return write([...list.filter((e) => e.id !== id), entry]);
 }
