@@ -46,6 +46,53 @@ export function poseAt(kept, at, place, flip = 1) {
   return p;
 }
 
+// How big each part of a golfer is in a kept swing. Legs and back are as they look around setup. Shoulders and arms can
+// point at the camera there, so theirs is nearly the longest they look on the way to impact.
+const spot = (pose, j) => { const n = KEPT.indexOf(j) * 2; return { x: pose[n], y: pose[n + 1] }; };
+const middle = (pose, j) => between({ a: spot(pose, j), b: spot(pose, j + 1) }, 'a', 'b'); // of a left point and its right one
+const apart = (pose, j, k) => far({ a: spot(pose, j), b: spot(pose, k) }, 'a', 'b');
+function build(kept) {
+  const swing = kept.slice(0, MARKS[2] + 1), long = (f) => swing.map(f).sort((a, b) => a - b)[Math.floor(MARKS[2] * 0.9)];
+  const tall = (low, high) => median(kept.slice(0, 5).map((pose) => far({ a: middle(pose, low), b: middle(pose, high) }, 'a', 'b')));
+  return {
+    legs: tall(POINT.leftAnkle, POINT.leftHip),
+    back: tall(POINT.leftHip, POINT.leftShoulder),
+    shoulders: long((pose) => apart(pose, POINT.leftShoulder, POINT.rightShoulder)),
+    arms: long((pose) => [0, 1].reduce((sum, s) => sum + apart(pose, POINT.leftShoulder + s, POINT.leftElbow + s) + apart(pose, POINT.leftElbow + s, POINT.leftWrist + s), 0)),
+  };
+}
+
+// A kept swing laid over another one. Every part gets the other golfer's length and keeps its own direction, and the
+// whole body is put where the two overlap best from setup to impact. It's moved once, not pose by pose, so a sway or a
+// dip still shows. What's left is the difference in the swing, not in the golfer.
+export function sized(kept, like) {
+  const a = build(kept), b = build(like);
+  const k = Object.fromEntries(Object.keys(a).map((part) => [part, Math.min(1.4, Math.max(0.7, b[part] / a[part] || 1))]));
+  const grow = (p, base, was, by) => ({ x: base.x + (p.x - was.x) * by, y: base.y + (p.y - was.y) * by }), zero = { x: 0, y: 0 };
+  const out = kept.map((pose) => {
+    const at = (j) => spot(pose, j), p = {}, sides = [0, 1];
+    for (const j of [POINT.leftHip, POINT.leftKnee, POINT.leftAnkle]) for (const s of sides) p[j + s] = grow(at(j + s), zero, zero, k.legs);
+    const chest = middle(pose, POINT.leftShoulder), top = grow(chest, between(p, POINT.leftHip, POINT.rightHip), middle(pose, POINT.leftHip), k.back);
+    for (const s of sides) {
+      p[POINT.leftEar + s] = grow(at(POINT.leftEar + s), top, chest, k.back);
+      p[POINT.leftShoulder + s] = grow(at(POINT.leftShoulder + s), top, chest, k.shoulders);
+      p[POINT.leftElbow + s] = grow(at(POINT.leftElbow + s), p[POINT.leftShoulder + s], at(POINT.leftShoulder + s), k.arms);
+      p[POINT.leftWrist + s] = grow(at(POINT.leftWrist + s), p[POINT.leftElbow + s], at(POINT.leftElbow + s), k.arms);
+    }
+    // Wider or narrower shoulders would pull the hands apart, but they're both on the club.
+    const hands = between(p, POINT.leftWrist, POINT.rightWrist), held = middle(pose, POINT.leftWrist);
+    for (const s of sides) {
+      const wrist = grow(at(POINT.leftWrist + s), hands, held, k.arms), was = p[POINT.leftWrist + s], elbow = p[POINT.leftElbow + s];
+      p[POINT.leftElbow + s] = { x: elbow.x + (wrist.x - was.x) / 2, y: elbow.y + (wrist.y - was.y) / 2 };
+      p[POINT.leftWrist + s] = wrist;
+    }
+    return KEPT.flatMap((j) => [p[j].x, p[j].y]);
+  });
+  const off = (c) => median(like.slice(0, MARKS[2] + 1).flatMap((pose, i) => [POINT.leftHip, POINT.leftShoulder].map((j) => middle(pose, j)[c] - middle(out[i], j)[c])));
+  const move = [off('x'), off('y')];
+  return out.map((pose) => pose.map((v, n) => v + move[n % 2]));
+}
+
 // The body points of a kept swing at time t of this swing, placed over this golfer.
 export function fitted(kept, { frames, moments }, result, place, t) {
   const times = MOMENTS.map((m) => frames[moments[m]].t);

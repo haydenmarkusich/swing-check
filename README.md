@@ -33,7 +33,7 @@ A tempo under 1.2 or over 8 can't be right, so it isn't shown. If a slow-motion 
 
 ## Lines only, and comparing swings
 
-After a check, "Lines only" hides the video and shows the body lines on black. "Compare with" puts another swing's lines behind yours: one of your past swings, a golfer you added, a famous golfer's, or an LPGA pro's. They're fitted to your body size and feet position, mirrored if you're left-handed, and timed to your setup, top, impact and finish. Each result then also shows the other swing's number. The LPGA pro has iron and driver swings from the front and side.
+After a check, "Lines only" hides the video and shows the body lines on black. "Compare with" puts another swing's lines behind yours: one of your past swings, a golfer you added, a famous golfer's, or an LPGA pro's. Legs, back, shoulders and arms are each set to your size, and the whole body is placed once, where the two overlap best from setup to impact, so a sway or dip still shows. The lines are mirrored if you're left-handed and timed to your setup, top, impact and finish. Each result then also shows the other swing's number. The LPGA pro has iron and driver swings from the front and side.
 
 "Compare" in Progress plays any two saved swings together without needing the videos.
 

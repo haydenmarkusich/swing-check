@@ -8,7 +8,7 @@ import { trend, backup, restore, all, keep, setShot } from '../js/history.js';
 import { added, addGolfer, removeGolfer, rivals } from '../js/golfers.js';
 import { GOLFERS } from '../js/golfer-data.js';
 import { leaning } from '../js/level.js';
-import { PROS, makePro, fitted, standing, linesOf, pack, unpack, isPacked } from '../js/lines.js';
+import { PROS, makePro, fitted, sized, standing, linesOf, pack, unpack, isPacked } from '../js/lines.js';
 
 const out = document.getElementById('out');
 let failed = 0;
@@ -331,6 +331,21 @@ test('a pro is resized, moved, mirrored and retimed to fit the golfer', () => {
   for (const k of ['setup', 'top', 'impact']) {
     const got = fitted(pro.frames, { frames: f, moments: m }, r, place, f[m[k]].t), hand = f[m[k]].p[15];
     near(Math.hypot(got[15].x - hand.x, got[15].y - hand.y), 0, 0.02, `hands at ${k}`);
+  }
+});
+test('a swing laid over another one takes its build and place, and keeps its own movement', () => {
+  const KEPT = JOINTS, mid = (q, j, c) => (q[KEPT.indexOf(j) * 2 + c] + q[KEPT.indexOf(j + 1) * 2 + c]) / 2;
+  const worst = (a, b) => Math.max(...a.flatMap((q, i) => q.map((v, n) => Math.abs(v - b[i][n]))));
+  const me = PROS[0].frames;
+  near(worst(sized(me, me), me), 0, 0.001, 'over itself');
+  near(worst(sized(me.map((q) => q.map((v, n) => v * 0.9 + (n % 2 ? 20 : -60))), me), me), 0, 0.5, 'smaller and elsewhere');
+  // A sway by only one of them has to stay visible.
+  const sway = me.map((q, i) => q.map((v, n) => (n % 2 || i < 20 || i > 28 ? v : v - 80)));
+  near(mid(me[24], 23, 0) - mid(sized(sway, me)[24], 23, 0), 80, 1, 'sway');
+  for (const a of PROS) for (const b of PROS) if (a !== b && a.view === b.view) {
+    const out = sized(a.frames, b.frames), off = (k) => k.slice(0, 45).reduce((sum, q, i) => sum + Math.hypot(mid(q, 23, 0) - mid(b.frames[i], 23, 0), mid(q, 23, 1) - mid(b.frames[i], 23, 1)), 0);
+    same(out.length === 77 && out.every((q) => q.length === 28 && q.every(Number.isFinite)), true, `${a.id} complete`);
+    same(off(out) < off(a.frames), true, `${a.id} over ${b.id} is closer`);
   }
 });
 test('every pro swing is complete and has every number its view shows', () => {

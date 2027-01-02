@@ -3,7 +3,7 @@ import { METRICS, VIEWS, swingLabel } from './advice.js';
 import { skeleton, head, ghost } from './draw.js';
 import { el } from './dom.js';
 import { rivals } from './golfers.js';
-import { MARKS, LAST, poseAt, unpack } from './lines.js';
+import { MARKS, LAST, poseAt, sized, unpack } from './lines.js';
 
 const NAMES = ['Setup', 'Top', 'Impact', 'Finish'];
 const PLACE = { x: 0.36, y: 0.93, size: 0.62 }; // in canvas heights: middle, feet near the bottom
@@ -28,7 +28,8 @@ export function compareTwo(swings, view) {
   const oldest = own.findLast((e) => e !== newest && e.club === newest.club) ?? own.findLast((e) => e !== newest);
   let pair = [newest, picked[1] !== newest.id && find(picked[1]) || oldest || pros.find((p) => p.club === newest.club) || pros[0]];
   const frames = (s) => s.frames ?? unpack(s.lines);
-  let kept = pair.map(frames), at = 0, playing = false, before = 0;
+  const both = () => { const [a, b] = pair.map(frames); return [a, sized(b, a)]; }; // the second one laid over the first
+  let kept = both(), at = 0, playing = false, before = 0;
 
   const canvas = el('canvas', { width: WIDTH, height: HEIGHT });
   canvas.setAttribute('role', 'img');
@@ -65,7 +66,7 @@ export function compareTwo(swings, view) {
   const choose = (n, name, withPros) => {
     const group = (label, list) => { const g = el('optgroup', {}, ...list.map((s) => new Option(s.label, s.id))); g.label = label; return g; };
     const select = el('select', { onchange: () => {
-      pair[n] = find(select.value); picked = pair.map((s) => s.id); kept = pair.map(frames);
+      pair[n] = find(select.value); picked = pair.map((s) => s.id); kept = both();
       describe(); show(at);
     } }, group('Your swings', own), withPros && pros.length ? group('Golfers', pros) : null);
     select.value = pair[n].id;
@@ -85,5 +86,5 @@ export function compareTwo(swings, view) {
     el('div', { className: 'compare-grid' },
       el('div', { className: 'player' }, canvas, seek, moments, play),
       el('div', {}, choose(0, 'First swing', false), choose(1, 'Compare with, in purple', true), numbers,
-        el('p', { className: 'small', textContent: 'Both are drawn the same size and reach each moment together, so what’s left is the difference in shape. It’s fairest if you filmed both from the same spot.' }))));
+        el('p', { className: 'small', textContent: 'The purple one is laid over the first with the same body size, and both reach each moment together, so what’s left is the difference in the swing. It’s fairest if you filmed both from the same spot.' }))));
 }

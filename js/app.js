@@ -9,7 +9,7 @@ import { keep, usual, all, setShot, shotOf, loadFile } from './history.js';
 import { drawProgress, showPart } from './progress.js';
 import { drawHome } from './home.js';
 import { stopFigure } from './figure.js';
-import { fitted, standing, linesOf, pack, unpack } from './lines.js';
+import { fitted, sized, standing, linesOf, pack, unpack } from './lines.js';
 import { newSession, addSwing, drawPractice } from './practice.js';
 import { goal, setGoal } from './goal.js';
 import { rivals, addGolfer, drawGolfers } from './golfers.js';
@@ -544,6 +544,7 @@ function layers() {
   const own = all().filter((e) => e.view === result.view && e.lines && e.id !== entry).reverse();
   const old = own.find((e) => e.id === rival);
   against = pros.find((p) => p.id === rival) ?? (old ? { label: swingLabel(old), values: old.values, frames: unpack(old.lines), own: true } : null);
+  if (against) against = { ...against, frames: sized(against.frames, linesOf(swing.calm, swing.moments, result)) };
   const group = (label, options) => { const g = el('optgroup', {}, ...options); g.label = label; return g; };
   $('layers').hidden = false;
   $('bare').setAttribute('aria-pressed', String(bare));
@@ -555,8 +556,8 @@ function layers() {
   $('pro').value = against ? rival : '';
   $('proNote').hidden = !against;
   $('proNote').textContent = against?.own
-    ? `Purple is your swing from ${against.label}, fitted to this video and timed to this swing. It’s fairest if you filmed both from the same spot.`
-    : `Purple is ${against?.named ? against.name : 'the pro'}, fitted to your size and timed to your swing. It’s a guide, not a target: bodies, clubs and camera angles differ.`;
+    ? `Purple is your swing from ${against.label}, laid over this one at the same size and timed to match. It’s fairest if you filmed both from the same spot.`
+    : `Purple is ${against?.named ? against.name : 'the pro'}, matched to your size and laid over your swing. It’s a guide, not a target: bodies, clubs and camera angles differ.`;
 }
 $('bare').addEventListener('click', () => { bare = !bare; layers(); paint(video.currentTime); });
 $('pro').addEventListener('change', () => { rival = $('pro').value; showResults(); paint(video.currentTime); });
